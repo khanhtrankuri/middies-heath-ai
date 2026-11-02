@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import re
+from pathlib import Path
 from typing import Any
 
 import torch
@@ -29,7 +31,18 @@ def resolve_attention_implementation(preference: str) -> str:
     return "sdpa"
 
 
+def _cached_snapshot(model_name: str, filename: str) -> str:
+    if not Path(model_name).is_dir():
+        from transformers.utils.hub import cached_file
+        # Transformers 4.57's Mistral regex probe can call model_info even
+        # with local_files_only. A resolved local snapshot avoids that probe.
+        return str(Path(cached_file(model_name, filename, local_files_only=True)).parent)
+    return model_name
+
+
 def load_tokenizer(model_name: str, *, local_files_only: bool = False) -> Any:
+    if local_files_only:
+        model_name = _cached_snapshot(model_name, "tokenizer_config.json")
     tokenizer = AutoTokenizer.from_pretrained(
         model_name, use_fast=True, local_files_only=local_files_only
     )
@@ -51,6 +64,8 @@ def load_base_model(
     """Shared, non-quantized loader for SFT, future preference training, and inference."""
     if model_name not in SUPPORTED_MODELS and not local_files_only:
         raise ValueError(f"Unsupported pretrained model {model_name!r}")
+    if local_files_only:
+        model_name = _cached_snapshot(model_name, "config.json")
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
         dtype=dtype,
@@ -59,6 +74,8 @@ def load_base_model(
         local_files_only=local_files_only,
     )
     model.config.use_cache = use_cache
+    if local_files_only and re.fullmatch(r"[a-f0-9]{40}", Path(model_name).name):
+        model.config._commit_hash = Path(model_name).name
     return model
 
 
@@ -131,6 +148,7 @@ def load_training_model(
         attention_implementation=config["model"].get("attention_implementation", "auto"),
         device_map={"": 0},
         use_cache=False,
+        local_files_only=bool(config["model"].get("local_files_only", False)),
     )
     if config["training"].get("gradient_checkpointing"):
         model.gradient_checkpointing_enable(

@@ -23,11 +23,12 @@ def resolve_adapter(model_name: str, configured_path: str) -> Path | None:
         raise RuntimeError("Adapter is incomplete. Set a trained adapter path or explicitly use an empty MEDDIES_MODEL_PATH for baseline evaluation.")
     config = json.loads(config_path.read_text(encoding="utf-8"))
     expected_base = config.get("base_model_name_or_path")
-    base_path = Path(model_name)
-    canonical_name = model_name
-    if base_path.is_dir() and base_path.parent.name == "snapshots" and base_path.parent.parent.name.startswith("models--"):
-        canonical_name = base_path.parent.parent.name.removeprefix("models--").replace("--", "/")
-    if expected_base not in {model_name, canonical_name}:
+    def canonical_name(name):
+        base_path = Path(name or "")
+        if base_path.parent.name == "snapshots" and base_path.parent.parent.name.startswith("models--"):
+            return base_path.parent.parent.name.removeprefix("models--").replace("--", "/")
+        return name
+    if canonical_name(expected_base) != canonical_name(model_name):
         raise RuntimeError("Adapter base model does not match MEDDIES_BASE_MODEL")
     return path
 
@@ -97,7 +98,7 @@ class TransformersProvider(ModelProvider):
             "MEDDIES_MODEL_PATH",
             "MODEL_PATH",
             "MEDDIES_ADAPTER_PATH",
-            default="models/stage1_consult/final_adapter",
+            default="",
         )
         adapter = resolve_adapter(model_name, adapter_path)
         local_only = os.getenv("MEDDIES_LOCAL_FILES_ONLY", "false").lower() in {"1", "true", "yes"}
@@ -146,14 +147,16 @@ class TransformersProvider(ModelProvider):
         else:
             attention_mask = attention_mask.to(self.model.device)
         max_context = int(os.getenv("MEDDIES_MAX_CONTEXT_TOKENS", "4096"))
-        max_new_tokens = int(os.getenv("MEDDIES_MAX_NEW_TOKENS", "384"))
+        from app.services.dialogue.prompts import PLANNER_SYSTEM_PROMPT
+        planner_turn = bool(messages and messages[0]["content"].startswith(PLANNER_SYSTEM_PROMPT))
+        max_new_tokens = 160 if planner_turn else int(os.getenv("MEDDIES_MAX_NEW_TOKENS", "384"))
         if max_new_tokens < 1 or input_ids.shape[-1] + max_new_tokens > max_context:
             # Never truncate system safety instructions or the active user turn.
             raise RuntimeError("Conversation exceeds the configured model context budget")
-        temperature = float(os.getenv("MEDDIES_TEMPERATURE", "0.3"))
+        temperature = 0.0 if planner_turn else float(os.getenv("MEDDIES_TEMPERATURE", "0.3"))
         generation: dict[str, Any] = {
             "max_new_tokens": max_new_tokens,
-            "repetition_penalty": float(os.getenv("MEDDIES_REPETITION_PENALTY", "1.05")),
+            "repetition_penalty": 1.0 if planner_turn else float(os.getenv("MEDDIES_REPETITION_PENALTY", "1.05")),
             "pad_token_id": self.tokenizer.pad_token_id,
             "eos_token_id": self.tokenizer.eos_token_id,
         }
@@ -199,6 +202,7 @@ class VLLMProvider(ModelProvider):
 
     def generate(self, messages: list[dict[str, str]]) -> str:
         from vllm import SamplingParams
+        from app.services.dialogue.prompts import PLANNER_SYSTEM_PROMPT
 
         if self.engine is None or self.tokenizer is None:
             raise RuntimeError("Model provider has not been loaded")
@@ -206,11 +210,12 @@ class VLLMProvider(ModelProvider):
         prompt = apply_qwen_chat_template(self.tokenizer, messages, **template_kwargs)
         if not isinstance(prompt, str):
             raise RuntimeError("Qwen chat template did not render a text prompt for vLLM")
+        planner_turn = bool(messages and messages[0]["content"].startswith(PLANNER_SYSTEM_PROMPT))
         params = SamplingParams(
-            max_tokens=int(os.getenv("MEDDIES_MAX_NEW_TOKENS", "384")),
-            temperature=float(os.getenv("MEDDIES_TEMPERATURE", "0.3")),
-            top_p=float(os.getenv("MEDDIES_TOP_P", "0.9")),
-            repetition_penalty=float(os.getenv("MEDDIES_REPETITION_PENALTY", "1.05")),
+            max_tokens=160 if planner_turn else int(os.getenv("MEDDIES_MAX_NEW_TOKENS", "384")),
+            temperature=0.0 if planner_turn else float(os.getenv("MEDDIES_TEMPERATURE", "0.3")),
+            top_p=1.0 if planner_turn else float(os.getenv("MEDDIES_TOP_P", "0.9")),
+            repetition_penalty=1.0 if planner_turn else float(os.getenv("MEDDIES_REPETITION_PENALTY", "1.05")),
         )
         return self.engine.generate([prompt], params)[0].outputs[0].text.strip()
 

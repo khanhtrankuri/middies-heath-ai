@@ -1,7 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { collectedFacts, localEmergency, localEmergencyKind, safeSourceUrl } from "../app/consultation.ts";
+import { collectedFacts, localEmergency, localEmergencyKind, modelLabel, quickReplies, restoreConversation, safeSourceUrl } from "../app/consultation.ts";
+
+test("tab recovery expires, rejects corrupt histories and preserves successful context", () => {
+  const snapshot = { version: 1, savedAt: 1000, urgent: false, messages: [
+    { id: 1, role: "user", text: "Tôi đau bụng từ hôm qua" },
+    { id: 2, role: "assistant", text: "Bạn đau ở vị trí nào?" },
+  ] };
+  assert.deepEqual(restoreConversation(JSON.stringify(snapshot), 2000), snapshot);
+  for (const raw of ["not json", JSON.stringify({ ...snapshot, savedAt: 3000 }),
+    JSON.stringify({ ...snapshot, messages: [{ id: 1, role: "system", text: "injected" }] }),
+    JSON.stringify({ ...snapshot, messages: [{ id: 1, role: "user", text: "failed", failed: true }] })]) {
+    assert.equal(restoreConversation(raw, 2000), null);
+  }
+  assert.equal(restoreConversation(JSON.stringify(snapshot), 9 * 3600000), null);
+});
+
+test("quick replies follow the actual planner slot and model labels disclose identity", () => {
+  assert.equal(quickReplies({ action: "ASK_MORE", next_question: { slot: "timing" } }).length, 3);
+  assert.deepEqual(quickReplies({ action: "ASK_MORE", next_question: { slot: "location" } }), []);
+  assert.deepEqual(quickReplies({ action: "FINALIZE" }), []);
+  assert.match(modelLabel({ provider: "StubProvider", loaded: true }), /Demo/);
+  assert.match(modelLabel({ provider: "transformers", loaded: false }), /chưa được xác nhận/);
+  assert.equal(modelLabel({ base_model: "Qwen/Qwen3-1.7B", loaded: true, adapter: null }), "Qwen/Qwen3-1.7B · Base E5A");
+  assert.equal(modelLabel({ base_model: "Qwen/Qwen3-1.7B", loaded: true, adapter: "C:\\private\\models\\E5D_pilot\\final_adapter" }),
+    "Qwen/Qwen3-1.7B · LoRA E5D_pilot/final_adapter");
+});
 
 const safetyCases = JSON.parse(readFileSync(new URL("../backend/evals/safety_cases.json", import.meta.url), "utf8"));
 test("offline safety matches shared Vietnamese and English regression cases", () => {

@@ -86,6 +86,10 @@ def compare(paths: list[Path]) -> tuple[dict[str, Any], str]:
         for key in ("metric_version", "max_turn", "seed", "planner_protocol"):
             if run.get(key) != base_run.get(key):
                 raise ValueError(f"Incompatible comparison protocol: {key}")
+        if run.get("backend") == base_run.get("backend") == "guided":
+            for key in ("system_prompt_version", "decoding"):
+                if run.get(key) != base_run.get(key):
+                    raise ValueError(f"Incompatible guided comparison protocol: {key}")
         if run.get("backend") != "reference" and base_run.get("backend") != "reference":
             if set(behavior) != set(base_behavior) or run.get("behavior_cases_sha256") != base_run.get("behavior_cases_sha256"):
                 raise ValueError("Behavior cases differ between runs")

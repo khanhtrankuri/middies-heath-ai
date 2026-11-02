@@ -114,6 +114,7 @@ def tokenize_with_assistant_only_loss(
     messages: list[dict[str, str]],
     *,
     max_length: int,
+    supervise_end_of_turn: bool = False,
 ) -> dict[str, list[int]]:
     """Tokenize a chat and mask every token not emitted by the assistant."""
 
@@ -163,7 +164,15 @@ def tokenize_with_assistant_only_loss(
                     "assistant-only masking cannot be guaranteed"
                 )
             start = content_start - removed_characters - len(start_marker)
-            spans.append((start, start + len(content)))
+            end = start + len(content)
+            if supervise_end_of_turn:
+                eos = getattr(tokenizer, "eos_token", None)
+                # Supervise only the native turn terminator adjacent to this
+                # assistant body, never a following user/header or padding.
+                if not eos or not rendered.startswith(eos, end):
+                    raise ValueError("Cannot locate native assistant end-of-turn token")
+                end += len(eos)
+            spans.append((start, end))
             removed_characters += len(start_marker) + len(end_marker)
             cursor = marker_end + len(end_marker)
             stripped = stripped.replace(start_marker, "", 1).replace(end_marker, "", 1)
@@ -198,6 +207,8 @@ def tokenize_with_assistant_only_loss(
             )
         return {"input_ids": input_ids, "attention_mask": [1] * len(input_ids), "labels": labels}
 
+    if supervise_end_of_turn:
+        raise ValueError("End-of-turn supervision requires a fast offset tokenizer")
     # Minimal tokenizer fallback used by unit tests. It validates prefix stability
     # and refuses templates (such as context-sensitive multi-turn templates) that
     # cannot guarantee exact boundaries.
@@ -289,10 +300,12 @@ def conversational_windows(
 
 
 def tokenize_conversation_windows(
-    tokenizer: Any, messages: list[dict[str, str]], *, max_length: int
+    tokenizer: Any, messages: list[dict[str, str]], *, max_length: int,
+    supervise_end_of_turn: bool = False,
 ) -> list[dict[str, list[int]]]:
     return [
-        tokenize_with_assistant_only_loss(tokenizer, window, max_length=max_length)
+        tokenize_with_assistant_only_loss(tokenizer, window, max_length=max_length,
+                                         supervise_end_of_turn=supervise_end_of_turn)
         for window in conversational_windows(tokenizer, messages, max_length=max_length)
     ]
 

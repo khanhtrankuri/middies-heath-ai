@@ -33,6 +33,26 @@ def test_unknown_experiment_fails_closed():
         audit_release(load(), candidate="UNKNOWN")
 
 
+def test_mismatched_fallback_denominator_and_invalid_paired_count_fail_closed():
+    evidence = load()
+    comparison = evidence["guided_comparison"]
+    name, candidate = next((k, v) for k, v in comparison["metrics"].items() if k.endswith("_E5C"))
+    candidate["question_generation"]["template_fallback"]["n"] = 1
+    comparison["paired"][name]["model_accepted"]["n"] = 1
+    result = audit_release(evidence)
+    assert any("denominators differ" in msg for msg in result["issues"])
+    assert any("Invalid paired" in msg for msg in result["issues"])
+
+
+def test_nonfinite_or_out_of_range_rates_cannot_pass():
+    for value in (float("nan"), 1.1, -0.1):
+        evidence = load()
+        candidate = next(v for k, v in evidence["guided_comparison"]["metrics"].items() if k.endswith("_E5C"))
+        candidate["question_generation"]["model_accepted"]["mean"] = value
+        with pytest.raises(ValueError):
+            audit_release(evidence)
+
+
 def test_require_sufficient_sample_count():
     report = audit_release(load(), min_cases=1000)
     assert report["research_demo_recommendation"] == "NO_GO"

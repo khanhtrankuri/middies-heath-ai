@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import pytest
 from pathlib import Path
 
 from app.services.consultation import ConsultationOrchestrator
@@ -59,6 +60,25 @@ class SpyRAG(RAGService):
                 ),
             )
         ]
+
+
+@pytest.mark.parametrize("answer", ["Bạn bị viêm ruột thừa [S1].", "Bạn nên dùng amoxicillin [S1].",
+    "Hãy uống paracetamol [S1].", "Bạn chắc chắn mắc viêm phổi [S1]."])
+def test_final_answer_suppresses_diagnosis_and_prescribing_without_a_dose(tmp_path, answer):
+    class UnsafeInference(SpyInference):
+        async def generate(self, messages):
+            return answer
+    result = asyncio.run(ConsultationOrchestrator(UnsafeInference(), SpyRAG(tmp_path), "spy").respond(
+        [{"role": "user", "content": "Migraine là gì?"}]))
+    assert result.provider == "safety-validator"
+    assert not result.citations and result.grounding_status == "degraded"
+    assert answer not in result.reply
+
+
+def test_final_answer_preserves_uncertainty_and_advice_against_self_medication():
+    from app.services.consultation import unsafe_final_response
+    assert not unsafe_final_response("Bạn có thể bị migraine; không thể kết luận qua hội thoại.")
+    assert not unsafe_final_response("Không nên tự ý dùng amoxicillin.")
 
 
 def test_unreviewed_sources_do_not_ground_a_medical_answer(tmp_path):

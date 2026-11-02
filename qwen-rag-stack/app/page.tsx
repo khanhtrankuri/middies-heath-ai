@@ -1,14 +1,13 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { CARE_LEVEL_LABEL, collectedFacts, ConsultationResponse, consultationError, localEmergencyKind, MAX_HISTORY_MESSAGES, MAX_MESSAGE_LENGTH, safeSourceUrl } from "./consultation";
+import { CARE_LEVEL_LABEL, ChatMessage, collectedFacts, CONVERSATION_STORAGE_KEY, ConsultationResponse, consultationError, localEmergencyKind, MAX_HISTORY_MESSAGES, MAX_MESSAGE_LENGTH, modelLabel, quickReplies, restoreConversation, safeSourceUrl } from "./consultation";
 
-type Message = { id: number; role: "assistant" | "user"; text: string; failed?: boolean; result?: ConsultationResponse };
-type ReadyResponse = { api: boolean; model: boolean; rag: boolean };
+type Message = ChatMessage;
+type ReadyResponse = { api: boolean; model: boolean; rag: boolean; model_identity?: ConsultationResponse["model_identity"] };
 
 const API_URL = (process.env.NEXT_PUBLIC_MEDDIES_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 const firstPrompts = ["Tôi bị đau đầu và hơi chóng mặt", "Tôi ho, đau họng và sốt nhẹ", "Tôi đau bụng sau khi ăn"];
-const timePrompts = ["Dưới 24 giờ", "Khoảng 1–3 ngày", "Trên 3 ngày"];
 const initialMessage: Message = {
   id: 1,
   role: "assistant",
@@ -40,6 +39,7 @@ function AssessmentCard({ result }: { result: ConsultationResponse }) {
   return <div className="result-card assessment-card">
     <div className="result-heading"><span>KHẢ NĂNG LIÊN QUAN</span><em>Không phải chẩn đoán</em></div>
     <h2>Các tình trạng có thể cần cân nhắc</h2>
+    {assessment.knowledge_provenance?.clinical_review !== "reviewed" && <p className="provenance-note">Danh sách dựa trên luật tham khảo do nhóm phát triển soạn, chưa được bác sĩ thẩm định.</p>}
     {assessment.candidate_conditions.length ? assessment.candidate_conditions.map((item, index) => (
       <div className={`condition ${index === 0 ? "primary-condition" : ""}`} key={item.name}>
         <div>
@@ -67,6 +67,8 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [modelReady, setModelReady] = useState<boolean | null>(null);
+  const [modelIdentity, setModelIdentity] = useState<ConsultationResponse["model_identity"]>();
+  const [sessionRestored, setSessionRestored] = useState(false);
   const [ragReady, setRagReady] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failedMessage, setFailedMessage] = useState<Message | null>(null);
@@ -74,6 +76,32 @@ export default function Home() {
   const activeRequest = useRef<AbortController | null>(null);
   const transcriptEnd = useRef<HTMLDivElement | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    // Read after hydration: server rendering must never access browser storage.
+    function restore() {
+      try {
+        const snapshot = restoreConversation(window.sessionStorage.getItem(CONVERSATION_STORAGE_KEY));
+        if (snapshot) {
+          const lastResult = [...snapshot.messages].reverse().find((m) => m.result)?.result ?? null;
+          setMessages(snapshot.messages); setResult(lastResult); setUrgent(snapshot.urgent);
+          setStage(snapshot.urgent || lastResult?.action === "FINALIZE" ? "result" : lastResult?.action === "ASK_MORE" ? "followup" : "symptom");
+          nextMessageId.current = Math.max(...snapshot.messages.map((m) => m.id)) + 1;
+        }
+      } catch { /* Storage may be disabled; in-memory conversation still works. */ }
+      setSessionRestored(true);
+    }
+    restore();
+  }, []);
+
+  useEffect(() => {
+    if (!sessionRestored || loading) return;
+    try {
+      const successful = messages.filter((m) => !m.failed);
+      if (successful.length <= 1) window.sessionStorage.removeItem(CONVERSATION_STORAGE_KEY);
+      else window.sessionStorage.setItem(CONVERSATION_STORAGE_KEY, JSON.stringify({ version: 1, savedAt: Date.now(), messages: successful, urgent }));
+    } catch { /* Quota/private-browser restrictions do not block consultation. */ }
+  }, [messages, urgent, loading, sessionRestored]);
 
   useEffect(() => {
     let controller: AbortController;
@@ -89,6 +117,7 @@ export default function Home() {
         if (disposed) return;
         setApiOnline(readiness.api);
         setModelReady(readiness.model);
+        setModelIdentity(readiness.model_identity);
         setRagReady(readiness.rag);
       })
       .catch((error: unknown) => {
@@ -108,7 +137,7 @@ export default function Home() {
   }, [messages, loading, error]);
 
   const progress = stage === "symptom" ? 1 : stage === "followup" ? 2 : 3;
-  const quickPrompts = stage === "symptom" ? firstPrompts : stage === "followup" && !result?.patient_state.duration ? timePrompts : [];
+  const quickPrompts = stage === "symptom" ? firstPrompts : quickReplies(result);
   const summary = {
     symptom: result?.patient_state.chief_complaint ?? messages.find((item) => item.role === "user" && !item.failed)?.text ?? "Chưa ghi nhận",
     duration: result?.patient_state.duration ?? "Đang thu thập",
@@ -184,7 +213,7 @@ export default function Home() {
         setStage("result");
       }
       setApiOnline(true);
-      if (data.provider !== "safety-router" && data.grounding_status !== "degraded") setModelReady(true);
+      if (data.model_identity) { setModelReady(data.model_identity.loaded === true); setModelIdentity(data.model_identity); }
     } catch (cause: unknown) {
       if (activeRequest.current !== controller) return;
       const failed: Message = { id, role: "user", text: clean, failed: true };
@@ -232,6 +261,7 @@ export default function Home() {
 
         <section className="chat-panel" aria-label="Hội thoại tư vấn sức khỏe">
           <div className="chat-header"><div className="doctor-avatar">M</div><div><strong>Trợ lý sức khỏe MedAI</strong><span>Hỗ trợ thông tin và sàng lọc ban đầu</span></div></div>
+          <div className="provenance-note" role="status">Mô hình hiện tại: {modelLabel(modelIdentity)}</div>
           <div className="messages" aria-live="polite">
             {(result?.provider === "stub" || result?.model_identity?.provider === "StubProvider") && <div className="grounding-warning">Chế độ kiểm thử: đang dùng phản hồi mẫu, chưa sử dụng mô hình AI tư vấn thật.</div>}
             <div className="date-divider"><span>HÔM NAY</span></div>
@@ -244,6 +274,7 @@ export default function Home() {
             {historyFull && <div className="grounding-warning">Phiên tư vấn đã đạt giới hạn. Chọn “Cuộc trò chuyện mới” để tiếp tục.</div>}
 
             {quickPrompts.length > 0 && !urgent && !historyFull && !failedMessage && <div className="quick-wrap"><p>Gợi ý trả lời</p><div className="quick-list">{quickPrompts.map((prompt) => <button disabled={loading} key={prompt} onClick={() => void submit(prompt)}>{prompt}<span>→</span></button>)}</div></div>}
+            {result?.action === "ASK_MORE" && !urgent && !failedMessage && <div className="quick-list"><button disabled={loading || historyFull} onClick={() => void submit("Tôi không biết và muốn dừng lại.")}>Không đủ thông tin · Dừng hỏi bệnh</button></div>}
             <div ref={transcriptEnd} />
           </div>
 
@@ -257,11 +288,11 @@ export default function Home() {
         <aside className="right-panel">
           <p className="eyebrow">THÔNG TIN ĐÃ THU THẬP</p><div className="summary-card">{facts.length ? facts.map((fact) => <div className="summary-item" key={fact.label}><span>{fact.label}</span><strong>{fact.value}</strong></div>) : <><div className="summary-item"><span>Mô tả ban đầu</span><strong>{summary.symptom}</strong></div><div className="summary-item"><span>Thời gian</span><strong>{summary.duration}</strong></div><div className="summary-item"><span>Mức độ triệu chứng</span><strong>{summary.severity}</strong></div></>}<div className="summary-item"><span>Dấu hiệu khẩn cấp</span><strong className={urgent ? "urgent-text" : ""}>{urgent ? "Cần xử trí ngay" : result ? "Chưa ghi nhận qua mô tả" : "Chưa được đánh giá"}</strong></div></div>
           {missing.length > 0 && <div className="missing-card"><h3>Thông tin còn thiếu</h3><ul>{missing.map((item) => <li key={item}>{item}</li>)}</ul></div>}
-          {result && <div className="missing-card"><h3>Trạng thái nghiên cứu</h3><p>{result.action} · {result.provider}</p><p>{result.question_source === "template" ? "Câu hỏi từ Planner Template" : result.model_identity?.adapter ? "Planner + Qwen Fine-tuned" : result.model_identity?.base_model && result.model_identity.loaded ? "Planner + Qwen Base" : result.model_identity?.provider === "StubProvider" ? "Demo: không dùng Qwen" : "Mô hình chưa được xác nhận"}</p>{result.model_validation && !result.model_validation.accepted && <p>Đã dùng câu hỏi Planner vì đầu ra model không đạt kiểm tra: {result.model_validation.rejection_reasons.join(", ")}.</p>}</div>}
+          {result && <div className="missing-card"><h3>Trạng thái nghiên cứu</h3><p>{result.action} · {result.provider}</p><p>{modelLabel(result.model_identity)}</p>{result.question_source === "template" && <p>Câu hỏi từ Planner Template</p>}{result.model_validation && !result.model_validation.accepted && <p>Đã dùng câu hỏi Planner vì đầu ra model không đạt kiểm tra: {result.model_validation.rejection_reasons.join(", ")}.</p>}</div>}
           {facts.length > 0 && <p className="provenance-note">Chỉ hiển thị thông tin do bạn cung cấp; khả năng liên quan do hệ thống gợi ý được hiển thị riêng trong khung hội thoại.</p>}
           <div className="red-flags"><h3>Dấu hiệu cần cấp cứu</h3><p>Gọi 115 ngay nếu có:</p><ul><li>Khó thở hoặc đau ngực</li><li>Ngất, co giật</li><li>Yếu liệt hoặc méo miệng</li><li>Chảy máu nhiều</li></ul></div>
           {result?.limitations && result.limitations.length > 0 && <div className="data-note limitations"><span>ⓘ</span><div><strong>Giới hạn của kết quả</strong><ul>{result.limitations.map((item) => <li key={item}>{item}</li>)}</ul></div></div>}
-          <div className="data-note"><span>◇</span><p>Nội dung được gửi đến dịch vụ tư vấn để xử lý. Hội thoại chỉ hiển thị trong phiên này và sẽ mất khi tải lại trang.</p></div>
+          <div className="data-note"><span>◇</span><p>Nội dung được gửi đến dịch vụ tư vấn để xử lý. Hội thoại được lưu tạm trong tab này để khôi phục khi tải lại, tối đa 8 giờ. Chọn “Cuộc trò chuyện mới” để xóa phiên.</p></div>
         </aside>
       </div>
     </main>

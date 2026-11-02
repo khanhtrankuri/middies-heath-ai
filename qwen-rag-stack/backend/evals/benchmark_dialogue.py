@@ -65,6 +65,7 @@ class GuidedGenerator:
         self.model = model
         self.name = "planner+" + model.name
         self.records = {}
+        self.events = []
 
     def generate(self, batch):
         outputs = [""] * len(batch)
@@ -97,7 +98,10 @@ class GuidedGenerator:
                     "model_accepted": rendered.validation["accepted"],
                     "template_fallback": rendered.source == "template",
                     "raw_output_chars": len(reply),
+                    # Offline synthetic benchmark artifact, never API telemetry.
+                    "raw_response": reply,
                 }
+                self.events.append(self.records[_key(history)])
         return outputs
 
 
@@ -346,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--backend", choices=("hf", "guided", "planner", "reference"), required=True)
-    parser.add_argument("--experiment", choices=("E1", "E2", "E3", "E4", "E5A", "E5B", "E5C"))
+    parser.add_argument("--experiment", choices=("E1", "E2", "E3", "E4", "E5A", "E5B", "E5C", "E5D"))
     parser.add_argument("--run-name", required=True)
     parser.add_argument("--test-file", type=Path, default=DEFAULT_TEST)
     parser.add_argument("--behavior-cases", type=Path, default=DEFAULT_BEHAVIOR)
@@ -360,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--local-files-only", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=Path("reports/benchmark"))
     args = parser.parse_args(argv)
-    if args.experiment in {"E5A", "E5B", "E5C"}:
+    if args.experiment in {"E5A", "E5B", "E5C", "E5D"}:
         if args.backend != "guided" or (args.experiment == "E5A" and args.adapter) or (args.experiment != "E5A" and not args.adapter):
             parser.error("E5A requires guided base; E5B/E5C require guided with an explicit adapter")
     if min(args.batch_size, args.conversations, args.max_turn) < 1:

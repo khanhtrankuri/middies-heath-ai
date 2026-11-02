@@ -19,7 +19,9 @@ def _metric(run: dict, key: str) -> tuple[float, int]:
     n = record["n"]
     if not isinstance(mean, (float, int)) or isinstance(mean, bool) or not math.isfinite(mean):
         raise ValueError(f"Missing or invalid {key} mean")
-    if not isinstance(n, int) or n < 1:
+    if not 0 <= mean <= 1:
+        raise ValueError(f"Out-of-range {key} mean")
+    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
         raise ValueError(f"Missing {key} sample count")
     return float(mean), n
 
@@ -40,6 +42,8 @@ def audit_release(evidence: dict[str, Any], *, candidate: str = "E5C",
     if min_cases < 1 or not 0 <= max_acceptance_drop <= 1:
         raise ValueError("Invalid sample-size or acceptance-drop threshold")
     comparison = evidence.get("guided_comparison")
+    if comparison is None and "runs" in evidence and "paired" in evidence:
+        comparison = evidence
     if not isinstance(comparison, dict):
         raise ValueError("No paired guided comparison available")
     base_id, base = _find_run(comparison, baseline)
@@ -53,6 +57,10 @@ def audit_release(evidence: dict[str, Any], *, candidate: str = "E5C",
         issues.append(f"Insufficient question opportunities: minimum {min_cases} required")
     if base_n != cand_n:
         issues.append("Candidate and baseline question opportunity counts differ")
+    if base_fn != base_n or cand_fn != cand_n:
+        issues.append("Acceptance and fallback denominators differ")
+    if not math.isclose(base_accept + base_fallback, 1) or not math.isclose(cand_accept + cand_fallback, 1):
+        issues.append("Acceptance and fallback are not complementary")
     if cand_accept < base_accept - max_acceptance_drop:
         issues.append(f"Model question acceptance regressed ({cand_accept:.3f} vs {base_accept:.3f})")
     if cand_fallback > base_fallback + max_acceptance_drop:
@@ -71,6 +79,16 @@ def audit_release(evidence: dict[str, Any], *, candidate: str = "E5C",
     paired = comparison.get("paired", {}).get(cand_id, {}).get("model_accepted")
     if not paired or not isinstance(paired.get("diff"), (float, int)):
         issues.append("Missing paired acceptance comparison")
+    elif (not math.isfinite(paired["diff"]) or paired.get("n") != base_n
+          or not math.isclose(paired["diff"], cand_accept - base_accept, abs_tol=1e-9)):
+        issues.append("Invalid paired acceptance count or difference")
+    # A dataset/model improvement is not a promotion until independent review
+    # has actually occurred. Never infer approval from synthetic case scores.
+    review = evidence.get("human_review", {})
+    if review.get("status") != "completed" or not review.get("reviewers") or not review.get("artifact_sha256"):
+        issues.append("Independent human review and its evidence are pending")
+    if cand_accept <= base_accept:
+        issues.append("Candidate has not improved baseline model acceptance")
     return {
         "candidate": cand_id,
         "baseline": base_id,

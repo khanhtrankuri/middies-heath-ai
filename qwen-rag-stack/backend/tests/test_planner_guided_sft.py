@@ -49,6 +49,35 @@ def test_immutable_output_directory(tmp_path):
         prepare(Path("unused"), tmp_path, Path("unused"))
 
 
+def test_v2_filters_role_inversion_and_retains_original_question_provenance():
+    from training.data.prepare_planner_sft import v2_rejections
+    assert "possible_patient_role_inversion" in v2_rejections(
+        [{"role": "user", "content": "Bạn đau bụng ở đâu?"}], "Bạn đau ở vị trí nào?")
+    assert "possible_doctor_role_inversion" in v2_rejections(
+        [{"role": "assistant", "content": "Tôi bị đau bụng"}], "Bạn đau ở vị trí nào?")
+    examples = [example for example, _ in build_examples(source_row(), version="planner-sft-v2") if example]
+    assert examples and all(e["metadata"]["preparation_version"] == "planner-sft-v2" for e in examples)
+    assert all(len(e["metadata"]["reference_turn_sha256"]) == 64 for e in examples)
+
+
+def test_v2_rechecks_targets_and_prompt_parity_before_training(tmp_path):
+    import hashlib
+    from training.data.planner_validation import verify_prepared
+    source, manifest = frozen_fixture(tmp_path)
+    output = tmp_path / "v2"
+    prepare(source, output, manifest, version="planner-sft-v2")
+    assert verify_prepared(output)["version"] == "planner-sft-v2"
+    path = output / "train.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    rows[0]["messages"][-1]["content"] = '{"question":"Bạn chắc chắn bị viêm ruột thừa."}'
+    path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n", encoding="utf-8")
+    data_manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    data_manifest["output_sha256"]["train.jsonl"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    (output / "manifest.json").write_text(json.dumps(data_manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid E5D question"):
+        verify_prepared(output)
+
+
 def test_e5c_config_selects_only_planner_data_and_best_validation_checkpoint():
     from training.config import load_config, validate_training_config
     config = load_config(Path(__file__).parents[1] / "training/configs/medical_planner_sft_v1.yaml")

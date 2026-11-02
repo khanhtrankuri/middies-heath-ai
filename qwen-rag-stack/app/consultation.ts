@@ -58,6 +58,8 @@ export type Assessment = {
   uncertainty: string;
   next_action: string;
   disclaimer: string;
+  method?: string;
+  knowledge_provenance?: { source: string; version: string; clinical_review: string };
 };
 
 export type ConsultationResponse = {
@@ -78,6 +80,37 @@ export type ConsultationResponse = {
   limitations?: string[];
   disclaimer: string;
 };
+
+export type ChatMessage = { id: number; role: "assistant" | "user"; text: string; failed?: boolean; result?: ConsultationResponse };
+export type ConversationSnapshot = { version: 1; savedAt: number; messages: ChatMessage[]; urgent: boolean };
+export const CONVERSATION_STORAGE_KEY = "meddies.consultation.v1";
+
+/** Tab-local recovery only. Never send a restored turn without user action. */
+export function restoreConversation(raw: string | null, now = Date.now()): ConversationSnapshot | null {
+  if (!raw || raw.length > 500000) return null;
+  try {
+    const value = JSON.parse(raw) as ConversationSnapshot;
+    if (value.version !== 1 || !Number.isFinite(value.savedAt) || now < value.savedAt || now - value.savedAt > 8 * 3600000
+        || !Array.isArray(value.messages) || !value.messages.length || value.messages.length > MAX_HISTORY_MESSAGES + 2
+        || typeof value.urgent !== "boolean") return null;
+    if (value.messages.some((m) => !Number.isSafeInteger(m.id) || m.id < 1 || !["user", "assistant"].includes(m.role)
+        || typeof m.text !== "string" || m.text.length > 16000 || m.failed)) return null;
+    if (new Set(value.messages.map((m) => m.id)).size !== value.messages.length) return null;
+    return value;
+  } catch { return null; }
+}
+
+export function quickReplies(result: ConsultationResponse | null): string[] {
+  if (result?.action !== "ASK_MORE") return [];
+  return result.next_question?.slot === "timing" ? ["Dưới 24 giờ", "Khoảng 1–3 ngày", "Trên 3 ngày"] : [];
+}
+
+export function modelLabel(identity: ConsultationResponse["model_identity"]): string {
+  if (identity?.provider === "StubProvider" || identity?.provider === "stub") return "Demo: không dùng Qwen";
+  if (!identity?.loaded || !identity.base_model) return "Mô hình chưa được xác nhận";
+  const adapter = identity.adapter?.replaceAll("\\", "/").split("/").slice(-2).join("/");
+  return `${identity.base_model} · ${adapter ? `LoRA ${adapter}` : "Base E5A"}`;
+}
 
 export const CARE_LEVEL_LABEL: Record<CandidateCondition["care_level"], string> = {
   routine: "Theo dõi / khám khi cần",

@@ -1,5 +1,6 @@
 import logging
 import os
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -84,10 +85,16 @@ def health() -> dict[str, str]:
 def ready() -> ReadyResponse:
     inference = getattr(app.state, "inference", None)
     rag = getattr(app.state, "rag", None)
+    identity = dict(getattr(inference, "identity", {}))
+    # Publish a model/experiment label, not the local filesystem layout.
+    if identity.get("adapter"):
+        adapter = Path(identity["adapter"])
+        identity["adapter"] = f"{adapter.parent.name}/{adapter.name}"
     return ReadyResponse(
         api=True,
         model=bool(getattr(inference, "loaded", False)),
         rag=bool(getattr(rag, "ready", False)),
+        model_identity=identity,
     )
 
 

@@ -52,3 +52,20 @@ def test_base_loader_uses_bf16_without_quantization(monkeypatch) -> None:
     assert captured["dtype"] is torch.bfloat16
     assert captured["device_map"] == {"": 0}
     assert "quantization_config" not in captured
+
+
+def test_offline_tokenizer_uses_local_snapshot_without_metadata_probe(monkeypatch, tmp_path):
+    from training.modeling import load_tokenizer
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    monkeypatch.setattr("transformers.utils.hub.cached_file", lambda *args, **kwargs: str(snapshot / "tokenizer_config.json"))
+    captured = {}
+    tokenizer = SimpleNamespace(pad_token_id=0, padding_side="left")
+    def load(name, **kwargs):
+        captured["name"] = name
+        captured.update(kwargs)
+        return tokenizer
+    monkeypatch.setattr("training.modeling.AutoTokenizer.from_pretrained", load)
+    assert load_tokenizer("Qwen/Qwen3-1.7B", local_files_only=True) is tokenizer
+    assert captured["name"] == str(snapshot)
+    assert captured["local_files_only"] is True

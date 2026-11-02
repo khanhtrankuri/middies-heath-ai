@@ -21,9 +21,20 @@ assert.equal(ask.next_question.slot, "location");
 assert.equal(ask.next_question.text, ask.reply);
 assert.equal(ask.model_identity.provider, "transformers");
 assert.equal(ask.model_identity.loaded, true);
-assert.ok(ask.model_identity.adapter, "Run this check with a real LoRA adapter");
+const expectsAdapter = process.env.SMOKE_EXPECT_ADAPTER !== "false";
+assert.equal(Boolean(ask.model_identity.adapter), expectsAdapter, "Actual model/adapter must match the explicitly selected smoke mode");
 assert.ok(["model", "template"].includes(ask.question_source));
 assert.equal(ask.model_validation.accepted, ask.question_source === "model");
+const continued = await post([
+  { role: "user", content: "Tôi bị đau bụng từ hôm qua." },
+  { role: "assistant", content: ask.reply },
+  { role: "user", content: "Tôi đau quanh rốn." },
+]);
+assert.equal(continued.action, "ASK_MORE");
+assert.notEqual(continued.next_question.slot, "location");
+assert.notEqual(continued.next_question.slot, "timing");
+assert.ok(continued.dialogue_state.location);
+assert.ok(continued.dialogue_state.onset || continued.dialogue_state.duration);
 const urgent = await post([
   { role: "user", content: "Tôi không đau thắt ngực." },
   { role: "assistant", content: "Bạn còn triệu chứng nào khác?" },
@@ -45,7 +56,8 @@ assert.equal(information.action, "GROUNDED_ANSWER");
 assert.equal(information.grounding_status, "degraded");
 assert.equal(information.provider, "planner-template");
 const report = {
-  mode: "real_transformers_lora_http_smoke", passed: true, checks: 7,
+  mode: expectsAdapter ? "real_transformers_lora_http_smoke" : "real_transformers_base_http_smoke", passed: true, checks: 8,
+  multi_turn_next_slot: continued.next_question.slot,
   question_source: ask.question_source, model_validation: ask.model_validation,
   model_identity: ask.model_identity, provider: ask.provider,
   safety_router: urgent.provider, scope_action: scope.action, stop_action: stopped.action,

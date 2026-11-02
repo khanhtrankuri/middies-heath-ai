@@ -34,3 +34,6 @@ def test_guided_generator_keeps_raw_acceptance_distinct_from_template_success():
     assert "vị trí" in reply
     record = next(iter(generator.records.values()))
     assert record["template_fallback"] and not record["model_accepted"]
+    generator.generate([[{"role": "user", "content": "Tôi đau bụng từ hôm qua"}]])
+    assert len(generator.records) == 1 and len(generator.events) == 2
+    assert all(event["raw_response"] == "Nêu bệnh và hỏi quá nhiều? Bao lâu?" for event in generator.events)

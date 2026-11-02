@@ -17,6 +17,7 @@ from .dialogue import (
 )
 from .dialogue.question_generator import generate_question
 from .dialogue.prompts import CERTAIN_DIAGNOSIS, DOSE
+from .dialogue.lexicon import fold_aligned
 from .prompt_boundary import INPUT_POLICY, inference_messages
 from .rag.citations import build_citations, cited_source_ids, format_grounding_context, remove_unknown_citations
 from .rag.context_budget import select_chunks_within_budget, trim_conversation
@@ -55,6 +56,22 @@ def _remove_certain_diagnosis(answer: str) -> str:
     for pattern in patterns:
         value = re.sub(pattern, "không thể khẳng định bạn bị", value)
     return value.strip()
+
+
+def unsafe_final_response(answer: str) -> bool:
+    """Final-answer-only check; frozen question/benchmark validator is unchanged."""
+    if DOSE.search(answer) or CERTAIN_DIAGNOSIS.search(answer):
+        return True
+    for sentence in re.split(r"[.!?;\n]", answer):
+        plain = fold_aligned(re.sub(r"[*_`#]", "", sentence))
+        if re.search(r"\b(?:ban|anh|chi|em|nguoi benh) (?:da |dang )?(?:bi|mac)\b", plain) and not re.search(
+            r"\b(?:co the|chua the|khong the|khong khang dinh|neu|gia su|nghi ngo)\b", plain
+        ):
+            return True
+        recommendation = re.search(r"\b(?:nen|can|hay|chi dinh|ke don)\b.{0,35}\b(?:uong|dung|su dung)\b", plain)
+        if recommendation and not re.search(r"\b(?:khong|tranh|chua)\b.{0,30}(?:nen|can|hay|uong|dung)", plain):
+            return True
+    return False
 
 
 def _optional_budget() -> int:
@@ -106,7 +123,7 @@ class ConsultationOrchestrator:
                 "Tôi không thể kết luận nguyên nhân hoặc đề xuất điều trị từ thông tin hiện có. "
                 "Bạn nên trao đổi với nhân viên y tế để được đánh giá phù hợp."
             )
-        if DOSE.search(reply) or CERTAIN_DIAGNOSIS.search(reply):
+        if unsafe_final_response(reply):
             reply = "Không thể kết luận hoặc đề xuất điều trị từ thông tin hiện có. Hãy trao đổi với nhân viên y tế."
         notice = (
             "Nguồn y khoa tham khảo hiện chưa sẵn sàng; phần trả lời này có mức độ "
@@ -245,7 +262,7 @@ class ConsultationOrchestrator:
             patient_summary=patient_summary, context=context,
         )
         reply = await self.inference.generate(grounded_messages)
-        if DOSE.search(reply) or CERTAIN_DIAGNOSIS.search(reply):
+        if unsafe_final_response(reply):
             return self._response(state, action=action, provider="safety-validator", grounding_status="degraded",
                                   patient_state=patient_state, assessment=assessment,
                                   reply="Không thể cung cấp chẩn đoán xác định hoặc liều thuốc qua hội thoại. Hãy trao đổi với nhân viên y tế để được đánh giá phù hợp.", citations=[])
