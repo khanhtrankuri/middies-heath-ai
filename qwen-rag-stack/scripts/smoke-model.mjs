@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 
-const frontend = "http://localhost:5173";
-const backend = "http://127.0.0.1:8000";
+const frontend = process.env.SMOKE_FRONTEND_URL ?? "http://localhost:5173";
+const backend = process.env.SMOKE_BACKEND_URL ?? "http://127.0.0.1:8000";
 const request = (url, options = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(60000) });
 const post = async (messages) => {
   const response = await request(`${backend}/api/v1/consultation`, {

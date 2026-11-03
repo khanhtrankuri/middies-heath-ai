@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 import random
 from collections import defaultdict
 from pathlib import Path
@@ -73,6 +74,19 @@ def _fmt(value: Any, digits: int = 3) -> str:
     return "—" if value is None else f"{value:.{digits}f}"
 
 
+def behavior_identity(run: dict[str, Any]) -> str | None:
+    """Accept only a provable LF/CRLF byte variant of the current fixture.
+
+    Historical hashes remain untouched. A content change (even whitespace
+    other than line endings) still fails comparison.
+    """
+    data = Path(__file__).with_name("dialogue_behavior_cases.json").read_bytes()
+    raw = hashlib.sha256(data).hexdigest()
+    canonical = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+    recorded = run.get("behavior_cases_sha256")
+    return canonical if recorded in {raw, canonical} else recorded
+
+
 def compare(paths: list[Path]) -> tuple[dict[str, Any], str]:
     runs = [load_run(path) for path in paths]
     hashes = {run["test_file_sha256"] for run, _, _ in runs}
@@ -91,9 +105,12 @@ def compare(paths: list[Path]) -> tuple[dict[str, Any], str]:
                 if run.get(key) != base_run.get(key):
                     raise ValueError(f"Incompatible guided comparison protocol: {key}")
         if run.get("backend") != "reference" and base_run.get("backend") != "reference":
-            if set(behavior) != set(base_behavior) or run.get("behavior_cases_sha256") != base_run.get("behavior_cases_sha256"):
+            if set(behavior) != set(base_behavior) or behavior_identity(run) != behavior_identity(base_run):
                 raise ValueError("Behavior cases differ between runs")
     result: dict[str, Any] = {"runs": names, "baseline": names[0], "metrics": {}, "paired": {}}
+    result["behavior_case_identity"] = {"canonical_sha256": behavior_identity(base_run),
+        "normalization": "CRLF to LF only; verified against current fixture bytes",
+        "recorded_sha256": {run["run_name"]: run.get("behavior_cases_sha256") for run, _, _ in runs}}
     lines = [
         "# So sánh mô hình trên benchmark hỏi bệnh", "",
         f"- Tập kiểm thử: `{base_run['test_file']}` (sha256 `{base_run['test_file_sha256'][:12]}…`)",

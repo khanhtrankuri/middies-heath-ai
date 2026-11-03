@@ -12,6 +12,7 @@ if (existsSync(receipt) || existsSync(logPath)) throw new Error("Use a new recei
 mkdirSync(dirname(receipt), { recursive: true });
 const git = (...argv) => spawnSync("git", argv, { encoding: "utf8", windowsHide: true }).stdout?.trim();
 const repository = git("rev-parse", "--show-toplevel");
+const codeCommit = git("rev-parse", "HEAD");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const files = (git("ls-files", "--cached", "--others", "--exclude-standard") ?? "").split("\n").filter(Boolean);
 const sourceHashes = Object.fromEntries(files.filter((path) => existsSync(resolve(path))).map((path) => [path, hash(readFileSync(path))]));
@@ -28,8 +29,8 @@ child.once("error", (error) => { chunks.push(Buffer.from(error.message)); });
 child.once("close", (code, signal) => {
   const log = Buffer.concat(chunks);
   writeFileSync(logPath, log, { flag: "wx" });
-  writeFileSync(receipt, JSON.stringify({ command: [executable, ...args], cwd: process.cwd(),
-    repository, code_commit: git("rev-parse", "HEAD"), source_sha256: sourceHashes,
+  writeFileSync(receipt, JSON.stringify({ receipt_version: 2, command: [executable, ...args], cwd: process.cwd(),
+    repository, code_commit: codeCommit, end_code_commit: git("rev-parse", "HEAD"), source_sha256: sourceHashes,
     started_at: started.toISOString(), ended_at: new Date().toISOString(),
     elapsed_seconds: (Date.now() - started.getTime()) / 1000, exit_code: code, signal,
     log: logPath, log_sha256: hash(log), node: process.version,

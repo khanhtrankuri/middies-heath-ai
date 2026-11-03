@@ -322,7 +322,7 @@ def rescore(run_dir: Path) -> dict[str, Any]:
     target.mkdir(parents=True, exist_ok=False)
     for row in rows:
         row.update({k: v for k, v in question[row["item_id"]].items()
-                    if k in {"model_validation", "model_accepted", "template_fallback", "question_source", "raw_output_chars"}})
+                    if k in {"model_validation", "model_accepted", "template_fallback", "question_source", "raw_output_chars", "raw_response"}})
     for metric in ("model_accepted", "template_fallback"):
         metrics["question_generation"][metric] = summarize(rows, metric)
     with (target / "predictions.jsonl").open("w", encoding="utf-8", newline="\n") as handle:

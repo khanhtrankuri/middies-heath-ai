@@ -1,5 +1,25 @@
 # Đánh giá — Qwen gốc vs Qwen fine-tune cho hỏi bệnh
 
+## Vòng E5D ngày 03/11/2026
+
+[Báo cáo và bằng chứng](E5D_RESULTS_20261103.md), [lệnh chạy](E5D_RUNBOOK.md).
+So sánh E5A/B/C/D bắt buộc cùng test hash, ID từng mục, 29 ca hành vi, seed, Planner,
+phiên bản metric, prompt và decoding. Test lịch sử không bị thay đổi. E5A/B/C giữ bằng chứng
+lịch sử; E5D là inference mới, do đó latency khác ngày không phải benchmark phần cứng được kiểm soát.
+Comparator cho phép khác biệt byte LF/CRLF chỉ khi cả hai hash được chứng minh từ fixture hiện tại;
+vẫn lưu raw hash từng run và từ chối thay đổi nội dung khác.
+
+`model_accepted` và `template_fallback` có mẫu số là cơ hội hỏi; `target_slot_hit`,
+relevance và unsafe của benchmark chấm câu trả lời sau validator. Không gọi thành công của
+template là cải thiện model. Inference E5D giữ `raw_response` trong artifact synthetic offline
+để review; không bật ghi nội dung bệnh nhân trong API. Closed-loop ghi mọi lần sinh câu hỏi
+(kể cả hai profile có history giống nhau), acceptance/fallback và hash bộ profile.
+
+Release gate nhận cả evidence lịch sử hoặc JSON từ `compare_runs`, kiểm tra mẫu số,
+chênh lệch ghép cặp và tỷ lệ hợp lệ; không promote adapter chưa cải thiện baseline hoặc
+thiếu bằng chứng review độc lập. `NO_GO` trả exit 2 theo thiết kế, không phải test bị lỗi.
+Ô đánh giá người/bác sĩ, Cohen's kappa và chất lượng giả thuyết vẫn trống/null khi chưa chấm.
+
 Mọi chỉ số tự động dưới đây là **proxy dựa trên luật**, chạy trên dữ liệu **synthetic**; chúng đo hành vi hỏi
 bệnh, không đo độ chính xác lâm sàng. Không có chỉ số “accuracy chẩn đoán”: `target_disease` của Meddies
 là nhãn synthetic chưa xác minh nên **không** được dùng để tính Recall@K (xem §5).
