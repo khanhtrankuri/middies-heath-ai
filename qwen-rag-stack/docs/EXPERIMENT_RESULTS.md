@@ -1,7 +1,9 @@
 # Kết quả thực nghiệm — vòng triển khai đầu tiên (pilot)
 
-**Vòng E5D ngày 03/11/2026:** [kết quả, so sánh E5A/B/C/D và giới hạn nghiệm thu](E5D_RESULTS_20261103.md).
-Đây là thí nghiệm mới, không thay thế số liệu E1–E5C lịch sử bên dưới.
+**Vòng E5D full/tuned ngày 03–04/11/2026:** [kết quả huấn luyện đầy đủ, chọn checkpoint và so sánh với E5A](E5D_FULL_RESULTS_20261104.md).
+Tóm tắt: không adapter E5D nào vượt Planner + Qwen Base (E5A); cấu hình demo khuyến nghị vẫn là E5A.
+Báo cáo tổng hợp E5A/B/C/D (`E5D_RESULTS_20261103.md`) chưa được sinh vì closed-loop ghép cặp cho E5C/E5D chưa chạy.
+Đây là các thí nghiệm mới, không thay thế số liệu E1–E5C lịch sử bên dưới.
 
 **Vòng E5 ngày 31/10/2026 được ghi riêng:** [PLANNER_E5_RESULTS_20261031.md](PLANNER_E5_RESULTS_20261031.md).
 Các số liệu E1/E2/E3 lịch sử bên dưới được giữ nguyên, không thay bằng kết quả E5 hoặc metric mới.
