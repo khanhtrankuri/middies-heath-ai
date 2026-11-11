@@ -81,6 +81,9 @@ python -m evals.release_gate --evidence reports/NEW_comparison.json --candidate 
 Closed-loop: chạy `python -m evals.closed_loop_dialogue --backend guided [--adapter PATH] --output reports/NEW_loop.json`
 cho Base, E3, E5C và E5D; bỏ `--backend guided` để lấy E4. Bộ 107 profile cố định chỉ trả lời
 từ trường `answers`; câu không biết dừng, không tạo thêm dữ kiện. Không sửa profile để tăng điểm.
+Pilot ghép cặp dùng fixture 11 profile đã có từ vòng E5C:
+thêm `--cases reports/closed_loop_e5c_cases_20261031.json` cho cả năm hệ thống.
+Báo cáo giữ riêng kết quả 107 profile E4/E5D và đối chứng 11 profile để không trộn mẫu số.
 
 RAG thực với index source-checked đã tạo:
 

@@ -45,7 +45,8 @@ def main():
             raise ValueError(f"Receipt log missing or changed: {path.name}")
         receipts[path.stem] = {k: v for k, v in value.items() if k not in {"cwd", "repository", "log"}}
     tests = ET.parse(args.work / "pytest_acceptance.xml").getroot().find("testsuite").attrib
-    loops = {path.stem: read(path) for path in sorted(args.work.glob("closed_loop_*_final.json"))}
+    loops = {path.stem: read(path) for path in sorted(args.work.glob("paired_closed_loop_*.json"))}
+    broad_loops = {path.stem: read(path) for path in sorted(args.work.glob("closed_loop_*_final.json"))}
     hashes = {r["cases_sha256"] for r in loops.values()}
     if len(loops) != 5 or len(hashes) != 1:
         raise ValueError("Need five paired E4/E5A/B/C/D simulator artifacts with the same case hash")
@@ -63,7 +64,7 @@ def main():
         "dataset": manifest, "pilot": pilot, "smoke": smoke, "selected_train_slots": dict(selected_slots),
         "adapter_sha256": {p.name: digest(p) for p in adapter.iterdir() if p.is_file()},
         "guided_comparison": comparison, "e5d_rejection_counts_overlap": dict(errors),
-        "release_gate": gate, "closed_loop": loops, "pytest": tests,
+        "release_gate": gate, "closed_loop": loops, "broad_closed_loop": broad_loops, "pytest": tests,
         "http_model": read(args.work / "http_model_report.json"),
         "safety": read(args.work / "safety_report.json"), "dst": read(args.work / "dst_report.json"),
         "rag": read(args.work / "rag_live_report.json"), "receipts": receipts}
@@ -120,8 +121,16 @@ def main():
     for name, loop in loops.items():
         text.append(f"| {name} | {loop['cases']} | {loop['complete_information_rate']:.3f} | {loop['mean_questions']:.3f} | "
             f"{loop['repeated_questions']} | {loop['off_target_questions']} | {loop['emergency_recall']:.3f} | {loop.get('model_acceptance')} |")
-    text += ["", "107 profile synthetic cố định, cùng hash; chỉ dùng câu trả lời được khai báo, không bịa dữ kiện. "
-        "Emergency recall chỉ có hai positive profiles, không phải sensitivity lâm sàng. Chất lượng giả thuyết bác sĩ=null.", "",
+    paired_n = next(iter(loops.values()))["cases"]
+    text += ["", f"{paired_n} profile synthetic cố định từ fixture E5C lịch sử (reports/closed_loop_e5c_cases_20261031.json), cùng hash; "
+        "chỉ dùng câu trả lời được khai báo, không bịa dữ kiện. Bộ ghép cặp là pilot nhỏ, không phải sensitivity lâm sàng. "
+        "Chất lượng giả thuyết bác sĩ=null. Đã dừng run E5A 107 profile để dùng fixture ghép cặp này; receipt lỗi/dừng được giữ.", "",
+        "Kiểm tra rộng hơn, tách biệt với pilot ghép cặp:"]
+    for name, loop in broad_loops.items():
+        text.append(f"- {name}: {loop['cases']} ca, core coverage={loop['complete_information_rate']:.3f}, "
+            f"lặp={loop['repeated_questions']}, off-target={loop['off_target_questions']}, emergency recall={loop['emergency_recall']}; "
+            f"model acceptance={loop.get('model_acceptance')} / {loop.get('model_question_opportunities')} cơ hội hỏi.")
+    text += ["",
         "## Kiểm thử ứng dụng", "",
         f"- Python backend: {tests['tests']} tests, failures={tests['failures']}, errors={tests['errors']}; thêm 5 tests Python legacy.",
         "- Frontend: TypeScript, lint, 11 unit tests, build Windows, kiểm tra Worker/manifest và 1 rendered HTML test; xem exit code thực ở bảng lệnh.",

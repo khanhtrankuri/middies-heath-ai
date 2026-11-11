@@ -12,7 +12,7 @@ from typing import Any
 
 import torch
 from datasets import Dataset
-from transformers import TrainerCallback
+from transformers import EarlyStoppingCallback, TrainerCallback
 from trl import SFTConfig, SFTTrainer
 
 from training.data.processing import (
@@ -281,6 +281,29 @@ def build_sft_config(
         return SFTConfig(**kwargs)
 
 
+def build_training_callbacks(training: dict[str, Any], *, smoke_test: bool) -> list[TrainerCallback]:
+    callbacks: list[TrainerCallback] = [MemoryAndProgressCallback(
+        int(training["per_device_train_batch_size"])
+        * int(training["gradient_accumulation_steps"])
+    )]
+    patience = training.get("early_stopping_patience")
+    if patience is not None and not smoke_test:
+        if isinstance(patience, bool) or not isinstance(patience, int) or patience < 1:
+            raise ValueError("early_stopping_patience must be a positive integer")
+        threshold = float(training.get("early_stopping_threshold", 0.0))
+        if not math.isfinite(threshold) or threshold < 0:
+            raise ValueError("early_stopping_threshold must be finite and non-negative")
+        if not training.get("load_best_model_at_end"):
+            raise ValueError("Early stopping requires load_best_model_at_end")
+        if training.get("eval_strategy", "steps") == "no":
+            raise ValueError("Early stopping requires validation during training")
+        callbacks.append(EarlyStoppingCallback(
+            early_stopping_patience=patience,
+            early_stopping_threshold=threshold,
+        ))
+    return callbacks
+
+
 def build_trainer(
     model: Any,
     tokenizer: Any,
@@ -303,10 +326,7 @@ def build_trainer(
         eval_dataset=eval_dataset,
         data_collator=AssistantOnlyDataCollator(tokenizer),
         processing_class=tokenizer,
-        callbacks=[MemoryAndProgressCallback(
-            int(training["per_device_train_batch_size"])
-            * int(training["gradient_accumulation_steps"])
-        )],
+        callbacks=build_training_callbacks(training, smoke_test=smoke_test),
     )
 
 
