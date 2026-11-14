@@ -332,10 +332,10 @@ def extract_dialogue_state(
     state.urgent_flags = [SYMPTOM_BY_KEY[key].label for key in profile.urgent_flags if key in present]
     state.emergency_flags = list(dict.fromkeys(state.emergency_flags))
     state.user_requests_assessment = _requests_assessment(user_turns[-1][1])
-    state.unable_to_continue = bool(re.search(
-        r"\b(?:khong biet|khong ro|khong nho|khong the (?:tra loi|cung cap)|khong muon (?:tra loi|tiep tuc)|dung hoi|dung lai)\b",
-        fold_aligned(user_turns[-1][1]),
-    ))
+    last_index = user_turns[-1][0]
+    previous = messages[last_index - 1] if last_index > 0 else None
+    answering_question = bool(previous and previous.get("role") == "assistant" and "?" in previous.get("content", ""))
+    state.unable_to_continue = _unable_to_continue(user_turns[-1][1], answering_question=answering_question)
 
     if state.chief_complaint is None:
         state.missing_information = ["chief_complaint"]
@@ -357,6 +357,36 @@ def extract_dialogue_state(
         if len(core) - len(state.missing_information) >= math.ceil(len(core) / 2):
             state.conversation_status = "READY_FOR_ASSESSMENT"
     return state
+
+
+_STOP_REQUEST = re.compile(
+    r"\b(?:khong the (?:tra loi|cung cap)|khong muon (?:tra loi|tiep tuc)|dung hoi|muon dung)\b"
+)
+_UNKNOWN_ANSWER = re.compile(r"\b(?:khong biet|khong ro|khong nho)\b")
+_BARE_ANSWER_MAX_WORDS = 10
+_BARE_ANSWER_MAX_TAIL = 3
+
+
+def _unable_to_continue(text: str, *, answering_question: bool) -> bool:
+    """True when the user asks to stop, or gives a bare "I don't know" answer.
+
+    "Không biết / không rõ / không nhớ" inside a longer message is usually worry
+    ("không biết có sao không?") or real information ("không nhớ có va chạm gì"),
+    so it only counts as a short direct reply to the question just asked.
+    """
+    folded = fold_aligned(text).strip()
+    words = folded.split()
+    if _STOP_REQUEST.search(folded):
+        return True
+    if len(words) > _BARE_ANSWER_MAX_WORDS:
+        return False
+    if re.search(r"\bdung lai\b", folded):
+        return True
+    unknown = _UNKNOWN_ANSWER.search(folded)
+    if not unknown or not answering_question:
+        return False
+    tail = folded[unknown.end():].split()
+    return len(tail) <= _BARE_ANSWER_MAX_TAIL and not (tail and tail[0] == "co")
 
 
 def _apply_answer(state: DialogueState, slots: set[str], answer: str, turn: int) -> None:

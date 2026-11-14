@@ -102,3 +102,12 @@ def test_unknown_answer_finalizes_without_requesting_more_information(tmp_path):
     assert response.assessment["candidate_conditions"] == []
     assert "dừng" in response.assessment["next_action"]
     assert not inference.calls
+
+
+def test_worried_first_message_is_asked_a_follow_up_instead_of_being_closed(tmp_path):
+    inference = FixedInference(json.dumps({"question": "Bạn bị đau bụng từ khi nào?"}, ensure_ascii=False))
+    response = respond(inference, [{"role": "user", "content": (
+        "Dạo gần đây tôi hay bị đau bụng âm ỉ, đầy hơi và buồn nôn sau khi ăn. Không biết tôi có bị làm sao không ạ?"
+    )}], tmp_path)
+    assert response.action == "ASK_MORE" and inference.calls
+    assert response.next_question["slot"]
