@@ -37,6 +37,10 @@ export default defineConfig(async ({ command, mode }) => {
   // The local consultation UI only needs Node and the Python API. Avoid
   // starting the workerd runner on Windows for this development mode.
   const localNode = command === "serve" && mode === "local-node";
+  // `npm run public`: one origin for UI + API so a Cloudflare quick tunnel to
+  // :5173 serves both; visitors' browsers cannot reach localhost:8000.
+  const publicTunnel = localNode && process.env.MEDDIES_PUBLIC_TUNNEL === "1";
+  const apiProxy = { target: "http://127.0.0.1:8000", changeOrigin: true };
   // Keep Wrangler and Miniflare state project-local. These are non-secret tool
   // settings; application environment belongs in ignored `.env*` files.
   process.env.WRANGLER_WRITE_LOGS ??= "false";
@@ -57,7 +61,8 @@ export default defineConfig(async ({ command, mode }) => {
     ...(localNode ? { cacheDir: "node_modules/.vite-local-node" } : {}),
     server: {
       host: "0.0.0.0",
-      allowedHosts: ["terminal.local"],
+      allowedHosts: publicTunnel ? ["terminal.local", ".trycloudflare.com"] : ["terminal.local"],
+      ...(publicTunnel ? { proxy: { "/api": apiProxy, "/ready": apiProxy, "/health": apiProxy } } : {}),
       watch: {
         ignored: ["**/backend/**"],
         ...(isCodexSeatbeltSandbox ? { useFsEvents: false, usePolling: true } : {}),

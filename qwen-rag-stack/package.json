@@ -18,6 +18,7 @@
     "backend:demo": "node scripts/start-backend.mjs --demo",
     "backend:local": "node scripts/start-backend.mjs --baseline",
     "local": "node scripts/start-local.mjs",
+    "public": "node scripts/start-local.mjs --public",
     "backend:task": "node scripts/backend-task.mjs",
     "backend:test": "node scripts/backend-task.mjs -m pytest",
     "local:doctor": "node scripts/backend-task.mjs --baseline -m scripts.doctor",
