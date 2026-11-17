@@ -1,0 +1,109 @@
+# MedAI edge proxy: TLS, HSTS, CSP/security headers, per-IP limits, static files.
+#
+# Needs a Caddy build with github.com/mholt/caddy-ratelimit (see Dockerfile.caddy).
+# Environment:
+#   MEDDIES_DOMAIN        public hostname, e.g. medai.example.vn (DNS must point here)
+#   ACME_EMAIL            contact for Let's Encrypt / ZeroSSL
+#   MEDDIES_ADMIN_CIDRS   networks allowed to open /docs and /openapi.json
+#   MEDDIES_STATIC_ROOT   folder holding the built client (vinext: dist/client)
+#   MEDDIES_API_UPSTREAM  FastAPI (uvicorn) address
+#   MEDDIES_WEB_UPSTREAM  frontend server (vinext start) address
+
+{
+	email {$ACME_EMAIL}
+	order rate_limit before basic_auth
+}
+
+(security_headers) {
+	header {
+		# 1 year; add "preload" only after every subdomain serves HTTPS.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Inline script/style are needed by the React/RSC hydration payload.
+		# The API is same-origin through this proxy, so connect-src stays 'self'.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		-Server
+		-X-Powered-By
+	}
+}
+
+{$MEDDIES_DOMAIN} {
+	# Automatic HTTPS (no tls directive needed): certificate issue/renewal on
+	# :443 and an HTTP->HTTPS redirect on :80.
+	encode zstd gzip
+	import security_headers
+
+	# One ID per request from the edge; clients cannot pick their own.
+	request_header X-Request-ID {http.request.uuid}
+
+	# Per-IP limits shared by every backend worker (the in-process limits in
+	# request_limits.py only see one worker). Answers 429 + Retry-After.
+	rate_limit {
+		zone api_consultation {
+			match {
+				method POST
+				path /api/v1/consultation
+			}
+			key {remote_host}
+			events 20
+			window 1m
+		}
+		zone api_all {
+			match {
+				path /api/*
+			}
+			key {remote_host}
+			events 120
+			window 1m
+		}
+	}
+
+	@backend path /api/* /health /ready /docs /docs/* /redoc /openapi.json
+	handle @backend {
+		@admin_only {
+			path /docs /docs/* /redoc /openapi.json
+			not remote_ip {$MEDDIES_ADMIN_CIDRS:127.0.0.1/32 ::1/128}
+		}
+		respond @admin_only 403
+
+		request_body {
+			max_size 256KB
+		}
+		reverse_proxy {$MEDDIES_API_UPSTREAM:127.0.0.1:8000} {
+			# Caddy overwrites X-Forwarded-For with the real peer (no trusted_proxies set),
+			# so uvicorn --forwarded-allow-ips 127.0.0.1 gets a value it can trust.
+			header_up -Oai-Authenticated-User-Email
+			header_up -Oai-Authenticated-User-Full-Name
+			header_up -Oai-Authenticated-User-Full-Name-Encoding
+		}
+	}
+
+	# Hashed build assets: serve straight from disk with a long cache.
+	handle /assets/* {
+		root * {$MEDDIES_STATIC_ROOT:/srv/medai/dist/client}
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Pages (server-rendered) and the remaining public files.
+	handle {
+		reverse_proxy {$MEDDIES_WEB_UPSTREAM:127.0.0.1:3000} {
+			header_up -Oai-Authenticated-User-Email
+			header_up -Oai-Authenticated-User-Full-Name
+			header_up -Oai-Authenticated-User-Full-Name-Encoding
+		}
+	}
+
+	log {
+		output file /var/log/caddy/medai-access.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+		format json
+	}
+}

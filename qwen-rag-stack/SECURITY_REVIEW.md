@@ -66,8 +66,10 @@ chế độ này. Chỉ cấu hình biến môi trường phía server này khi 
 
 Đây là cấu hình tin cậy proxy, **không phải xác thực chữ ký**. Nếu chưa chứng
 minh được hai điều kiện trên, giữ `disabled` hoặc dùng cơ chế session/token
-có xác minh tại server. Không dùng header này để cấp quyền ở backend FastAPI;
-backend hiện vẫn là API không yêu cầu đăng nhập.
+có xác minh tại server. Không dùng header này để cấp quyền ở backend FastAPI.
+Backend có xác thực JWT riêng (`MEDDIES_API_AUTH_MODE=jwt`, xem mục 3b); mặc
+định vẫn tắt để demo local chạy không cần đăng nhập. Caddy xoá các header
+`oai-authenticated-*` do client gửi trước khi chuyển tiếp.
 
 ## 3. Giới hạn API
 
@@ -102,6 +104,20 @@ Quota này nằm trong RAM **mỗi process**, mất khi restart. Khi chạy nhi�
 worker/replica hoặc cung cấp API công khai, cần quota dùng chung ở gateway
 và giới hạn ngân sách nhà cung cấp. CORS không thay thế xác thực hay quota.
 Endpoint health/ready và CORS preflight không tiêu hao quota này.
+
+## 3b. Caddy và middleware xác thực
+
+`deploy/Caddyfile` đứng ở port 443: TLS tự động, HSTS, CSP và các security
+header, giới hạn tốc độ theo IP dùng chung cho mọi worker, chặn `/docs` ngoài
+dải IP quản trị, gắn `X-Request-ID`. Backend sau Caddy phải chạy với
+`--proxy-headers --forwarded-allow-ips 127.0.0.1`.
+
+`backend/app/security.py` thêm: Request-ID; JWT HS256 + RBAC theo vai trò
+BN/BS/ĐD; phạm vi bệnh nhân (BN chỉ thao tác trên hồ sơ của mình, BS/ĐD chỉ
+trên bệnh nhân được phân công trong token); Idempotency-Key cho triage và
+consultation; hạn mức theo bệnh nhân. `deploy/postgres/001_patient_rls.sql`
+là policy RLS theo `patient_id` cho khi có database. Chi tiết và các giới hạn
+còn lại: `deploy/README.md`.
 
 ## 4. Prompt injection
 

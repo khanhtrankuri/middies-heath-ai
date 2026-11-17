@@ -1,0 +1,9 @@
+# Caddy with the rate_limit directive used by deploy/Caddyfile.
+#   docker build -f deploy/Dockerfile.caddy -t medai-caddy deploy
+# Pin the plugin to a reviewed commit before production: @<commit>.
+FROM caddy:2.8.4-builder AS builder
+RUN xcaddy build --with github.com/mholt/caddy-ratelimit
+
+FROM caddy:2.8.4
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+COPY Caddyfile /etc/caddy/Caddyfile
