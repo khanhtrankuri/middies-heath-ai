@@ -28,6 +28,7 @@ from .rag.query_builder import (
     patient_state_from_messages,
 )
 from .rag.service import RAGService, RAGUnavailableError
+from .soul import with_acknowledgement, with_persona
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "grounded_answer.txt"
 DEGRADED_PROMPT = """Bạn là MedAI, trợ lý sàng lọc sức khỏe ban đầu. Hệ thống truy xuất nguồn
@@ -43,7 +44,7 @@ LIMITATIONS = [
 
 
 def _grounded_prompt() -> str:
-    return PROMPT_PATH.read_text(encoding="utf-8")
+    return with_persona(PROMPT_PATH.read_text(encoding="utf-8"))
 
 
 def _remove_certain_diagnosis(answer: str) -> str:
@@ -115,12 +116,12 @@ class ConsultationOrchestrator:
         generated = allow_ungrounded or self.provider_name == "stub"
         if generated:
             reply = await self.inference.generate(
-                inference_messages(DEGRADED_PROMPT, trim_conversation(messages))
+                inference_messages(with_persona(DEGRADED_PROMPT), trim_conversation(messages))
             )
         else:
             reply = (
-                "Tôi chưa có nguồn tham khảo phù hợp để trả lời câu hỏi này. "
-                "Tôi không thể kết luận nguyên nhân hoặc đề xuất điều trị từ thông tin hiện có. "
+                "Mình chưa có nguồn tham khảo phù hợp để trả lời câu hỏi này. "
+                "Mình không thể kết luận nguyên nhân hoặc đề xuất điều trị từ thông tin hiện có. "
                 "Bạn nên trao đổi với nhân viên y tế để được đánh giá phù hợp."
             )
         if unsafe_final_response(reply):
@@ -152,7 +153,7 @@ class ConsultationOrchestrator:
         rendered["text"] = result.text
         return self._response(
             state,
-            reply=result.text,
+            reply=with_acknowledgement(messages, result.text),
             provider="planner-template" if result.source == "template" else self.provider_name,
             action="ASK_MORE",
             grounding_status="not_used",

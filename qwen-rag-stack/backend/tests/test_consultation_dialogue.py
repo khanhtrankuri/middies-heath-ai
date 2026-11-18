@@ -41,7 +41,8 @@ def test_model_diagnosis_during_questioning_is_replaced_by_planner_question(tmp_
     response = respond(inference, [{"role": "user", "content": "Tôi bị đau bụng từ hôm qua."}], tmp_path)
     assert response.question_source == "template"
     assert "viêm ruột thừa" not in response.reply
-    assert response.reply == response.next_question["text"]
+    # SOUL may add a fact-free opener; the question itself is the Planner template.
+    assert response.reply.endswith(response.next_question["text"])
 
 
 def test_finalize_includes_assessment_with_hypotheses(tmp_path):
