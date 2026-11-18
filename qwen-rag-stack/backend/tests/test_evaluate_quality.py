@@ -129,3 +129,29 @@ def test_optional_judge_parses_strict_one_to_five_scores():
     assert score["source_grounding"] == 5
     assert len(seen[0]["messages"]) == 2
     assert len(json.loads(seen[0]["messages"][1]["content"])["source_text"]) == 6
+
+
+import pytest
+
+
+@pytest.mark.parametrize("text", [
+    "Sốt xuất huyết có những dấu hiệu cảnh báo nào?",
+    "Bệnh cúm có lây không?",
+    "Đau nửa đầu có nguy hiểm không?",
+    "Cách phòng ngừa sốt xuất huyết",
+    "Triệu chứng điển hình của viêm phổi",
+    "Khi nào cần đi khám vì đau đầu?",
+])
+def test_general_knowledge_questions_are_answered_from_sources(text):
+    assert classify_intent([{"role": "user", "content": text}]) == "medical_information"
+
+
+@pytest.mark.parametrize("text", [
+    "Tôi bị sốt, có những dấu hiệu cảnh báo nào cần chú ý?",
+    "Con tôi sốt 2 ngày, sốt xuất huyết có những dấu hiệu nào?",
+    "Bé nhà mình bị ho, có lây không?",
+    "Mình đang đau đầu, có nguy hiểm không?",
+    "Tôi bị đau đầu từ hôm qua.",
+])
+def test_personal_reports_stay_consultations(text):
+    assert classify_intent([{"role": "user", "content": text}]) == "symptom_consultation"
