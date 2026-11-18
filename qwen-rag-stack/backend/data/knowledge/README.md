@@ -53,3 +53,35 @@ Index built from both files: `data/rag_index/source_checked_live_20261114` (34 d
 33 developer-authored Vietnamese queries (`scripts/check_vietnamese_retrieval.py`, score reranker,
 top 3): hit@1 32/33, hit@3 33/33 — a retrieval smoke measurement, not answer quality.
 
+
+`source_checked_medlineplus_cards_20261118.json` adds 30 excerpt cards for topics common in Vietnam
+that the earlier cards did not cover (measles, chickenpox, hepatitis B, tuberculosis, malaria,
+pneumonia, diarrhea, COVID-19, eye/ear infections, high blood pressure, diabetes, heart attack,
+chest/back/abdominal pain, peptic ulcer, hemorrhoids, cough, nausea, shingles, scabies, rabies, mumps,
+allergy, sleep disorders, anxiety, heat illness, fainting, mosquito bites). Built reproducibly by
+`python -m scripts.build_medlineplus_cards --output data/knowledge/<file>.json`:
+
+- Summaries come from the NLM health-topics web service (`wsearch.nlm.nih.gov/ws/query`), matched
+  by exact MedlinePlus URL; `source_version` uses the page's `DC.Date.Modified`.
+- Same verbatim-substring check as the 2026-11-14 cards. Dropped: treatment, medicines, tests,
+  diagnosis, vaccines and dosing. **Kept, unlike the 2026-11-14 cards:** general prevention
+  sentences (e.g. hand washing), which contain no medicine directions.
+- Short developer-written Vietnamese labels, marked as not part of the source. Long labels
+  (e.g. "sởi — khác với sốt xuất huyết") pulled unrelated queries and were shortened.
+- Hand, foot and mouth disease, typhoid fever and nosebleeds have no dedicated MedlinePlus
+  health-topic page and are not covered.
+
+Index built from all three files: `data/rag_index/source_checked_live_20261118` (64 documents,
+240 chunks, BGE-M3). `scripts/check_vietnamese_retrieval.py` now has 63 developer-authored queries
+(33 earlier + 30 for the new cards). Measured on 2026-11-18, top 3:
+
+| Index | Reranker | Earlier 33 queries hit@1 / hit@3 | New 30 queries hit@1 / hit@3 |
+|---|---|---|---|
+| 20261114 | score | 32 / 33 | 0 / 0 |
+| 20261114 | cross_encoder | 29 / 31 | 0 / 0 |
+| 20261118 | score | 30 / 33 | 25 / 30 |
+| 20261118 | cross_encoder | 29 / 30 | 22 / 26 |
+
+The `bge-reranker-v2-m3` cross-encoder ranked these Vietnamese-query / English-excerpt pairs worse
+than the fused retrieval score, so the local baseline uses `MEDDIES_RAG_RERANKER=score`. Retrieval
+smoke measurement only; not answer quality and not clinical review.

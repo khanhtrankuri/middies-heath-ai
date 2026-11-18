@@ -47,11 +47,42 @@ CASES = (
     ("Huyết áp thấp là bao nhiêu?", "nlm-lowbloodpressure-excerpts-20261114"),
     ("Mất nước có triệu chứng gì?", "nlm-dehydration-excerpts-20261114"),
     ("Thiếu máu là gì?", "nlm-anemia-excerpts-20261114"),
+    # Cards added 2026-11-18 (scripts/build_medlineplus_cards.py).
+    ("Bệnh sởi có biểu hiện phát ban như thế nào?", "nlm-measles-excerpts-20261118"),
+    ("Trẻ bị thủy đậu nổi mụn nước có lây không?", "nlm-chickenpox-excerpts-20261118"),
+    ("Viêm gan B lây qua đường nào?", "nlm-hepatitisb-excerpts-20261118"),
+    ("Ho kéo dài nhiều tuần có phải bệnh lao không?", "nlm-tuberculosis-excerpts-20261118"),
+    ("Sốt rét do muỗi truyền có triệu chứng gì?", "nlm-malaria-excerpts-20261118"),
+    ("Viêm phổi có những triệu chứng nào?", "nlm-pneumonia-excerpts-20261118"),
+    ("Tiêu chảy nhiều lần trong ngày là do đâu?", "nlm-diarrhea-excerpts-20261118"),
+    ("COVID-19 có những triệu chứng gì?", "nlm-covid19coronavirusdisease2019-excerpts-20261118"),
+    ("Đau mắt đỏ, mắt có ghèn là bị gì?", "nlm-eyeinfections-excerpts-20261118"),
+    ("Trẻ bị viêm tai giữa có biểu hiện gì?", "nlm-earinfections-excerpts-20261118"),
+    ("Cao huyết áp là gì?", "nlm-highbloodpressure-excerpts-20261118"),
+    ("Bệnh tiểu đường có những loại nào?", "nlm-diabetes-excerpts-20261118"),
+    ("Dấu hiệu của cơn nhồi máu cơ tim là gì?", "nlm-heartattack-excerpts-20261118"),
+    ("Tức ngực có thể do những nguyên nhân nào?", "nlm-chestpain-excerpts-20261118"),
+    ("Đau thắt lưng thường do đâu?", "nlm-backpain-excerpts-20261118"),
+    ("Loét dạ dày tá tràng là gì?", "nlm-pepticulcer-excerpts-20261118"),
+    ("Bệnh trĩ có triệu chứng gì?", "nlm-hemorrhoids-excerpts-20261118"),
+    ("Vì sao mình bị ho?", "nlm-cough-excerpts-20261118"),
+    ("Buồn nôn và nôn có thể do những nguyên nhân nào?", "nlm-nauseaandvomiting-excerpts-20261118"),
+    ("Đau bụng có những loại nào?", "nlm-abdominalpain-excerpts-20261118"),
+    ("Giời leo, zona thần kinh là gì?", "nlm-shingles-excerpts-20261118"),
+    ("Bệnh ghẻ gây ngứa như thế nào?", "nlm-scabies-excerpts-20261118"),
+    ("Bị chó cắn có nguy cơ mắc bệnh dại không?", "nlm-rabies-excerpts-20261118"),
+    ("Quai bị có biểu hiện sưng ở đâu?", "nlm-mumps-excerpts-20261118"),
+    ("Dị ứng xảy ra như thế nào?", "nlm-allergy-excerpts-20261118"),
+    ("Mất ngủ kéo dài là rối loạn gì?", "nlm-sleepdisorders-excerpts-20261118"),
+    ("Rối loạn lo âu có biểu hiện gì?", "nlm-anxiety-excerpts-20261118"),
+    ("Say nắng, sốc nhiệt có dấu hiệu gì?", "nlm-heatillness-excerpts-20261118"),
+    ("Ngất xỉu là do đâu?", "nlm-fainting-excerpts-20261118"),
+    ("Muỗi đốt có thể truyền những bệnh gì?", "nlm-mosquitobites-excerpts-20261118"),
 )
 
 
-async def check(index: Path, top_k: int) -> dict:
-    config = replace(RAGConfig.from_env(), enabled=True, index_path=index.resolve(), reranker="score")
+async def check(index: Path, top_k: int, reranker: str = "score") -> dict:
+    config = replace(RAGConfig.from_env(), enabled=True, index_path=index.resolve(), reranker=reranker)
     service = create_rag_service(config)
     service.load()
     rows = []
@@ -66,7 +97,7 @@ async def check(index: Path, top_k: int) -> dict:
     total = len(rows)
     return {
         "method": "developer_authored_vietnamese_queries_one_per_card_not_clinical_benchmark",
-        "embedding_model": config.embedding_model, "reranker": "score", "top_k": top_k, "queries": total,
+        "embedding_model": config.embedding_model, "reranker": reranker, "top_k": top_k, "queries": total,
         "hit_at_1": sum(row["hit_at_1"] for row in rows) / total,
         "hit_at_k": sum(row["hit_at_k"] for row in rows) / total,
         "all_source_checked": all(row["all_source_checked"] for row in rows),
@@ -79,6 +110,7 @@ def main() -> None:
     parser.add_argument("--index", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--top-k", type=int, default=3)
+    parser.add_argument("--reranker", choices=("score", "cross_encoder"), default="score")
     parser.add_argument("--cache-dir", type=Path)
     parser.add_argument("--local-files-only", action="store_true")
     args = parser.parse_args()
@@ -88,7 +120,7 @@ def main() -> None:
         os.environ["SENTENCE_TRANSFORMERS_HOME"] = str(args.cache_dir.resolve())
     if args.local_files_only:
         os.environ.update(MEDDIES_LOCAL_FILES_ONLY="true", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
-    result = asyncio.run(check(args.index, args.top_k))
+    result = asyncio.run(check(args.index, args.top_k, args.reranker))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     summary = {key: value for key, value in result.items() if key != "rows"}
