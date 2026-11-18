@@ -80,9 +80,9 @@ _PERSONAL_REPORT = re.compile(
     r"|\bnha (?:toi|minh|em)\b|\bbe (?:bi|dang)\b"
 )
 _GENERAL_QUESTION = re.compile(
-    r"\bco (?:nhung|cac) (?:dau hieu|trieu chung|bien chung|nguyen nhan|cach|giai doan|loai|yeu to)\b"
-    r"|\b(?:dau hieu|trieu chung) (?:canh bao|nhan biet|nguy hiem|thuong gap|dien hinh)\b"
-    r"|\b(?:dau hieu|trieu chung|bien chung|nguyen nhan) (?:nao|gi)\b"
+    r"\bco (?:nhung|cac) (?:dau hieu|trieu chung|bieu hien|bien chung|nguyen nhan|cach|giai doan|loai|yeu to)\b"
+    r"|\b(?:dau hieu|trieu chung|bieu hien) (?:canh bao|nhan biet|nguy hiem|thuong gap|dien hinh)\b"
+    r"|\b(?:dau hieu|trieu chung|bieu hien|bien chung|nguyen nhan) (?:nao|gi)\b"
     r"|\b(?:lay|lay truyen|lay lan) (?:qua duong nao|nhu the nao)\b|\bco lay (?:khong|ko)\b"
     r"|\bco nguy hiem (?:khong|ko)\b|\bnguy hiem nhu the nao\b"
     r"|\bcach (?:phong|phong ngua|phong tranh|dieu tri|nhan biet|xu tri|cham soc)\b"

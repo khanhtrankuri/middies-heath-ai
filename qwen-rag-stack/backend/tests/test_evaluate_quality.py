@@ -141,6 +141,7 @@ import pytest
     "Cách phòng ngừa sốt xuất huyết",
     "Triệu chứng điển hình của viêm phổi",
     "Khi nào cần đi khám vì đau đầu?",
+    "Bệnh sởi có biểu hiện gì?",
 ])
 def test_general_knowledge_questions_are_answered_from_sources(text):
     assert classify_intent([{"role": "user", "content": text}]) == "medical_information"
