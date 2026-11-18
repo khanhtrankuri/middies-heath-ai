@@ -11,7 +11,7 @@ const firstPrompts = ["Tôi bị đau đầu và hơi chóng mặt", "Tôi ho, �
 const initialMessage: Message = {
   id: 1,
   role: "assistant",
-  text: "Chào bạn, tôi là MedAI — trợ lý hỗ trợ sàng lọc sức khỏe ban đầu. Hôm nay bạn đang gặp triệu chứng gì?",
+  text: "Chào bạn, mình là MedAI — trợ lý hỗ trợ sàng lọc sức khỏe ban đầu. Hôm nay bạn đang gặp triệu chứng gì?",
 };
 
 function Sources({ result }: { result: ConsultationResponse }) {
@@ -36,11 +36,12 @@ function Sources({ result }: { result: ConsultationResponse }) {
 function AssessmentCard({ result }: { result: ConsultationResponse }) {
   const assessment = result.assessment;
   if (result.action !== "FINALIZE" || !assessment?.eligible) return null;
+  const hasCandidates = assessment.candidate_conditions.length > 0;
   return <div className="result-card assessment-card">
     <div className="result-heading"><span>KHẢ NĂNG LIÊN QUAN</span><em>Không phải chẩn đoán</em></div>
-    <h2>Các tình trạng có thể cần cân nhắc</h2>
-    {assessment.knowledge_provenance?.clinical_review !== "reviewed" && <p className="provenance-note">Danh sách dựa trên luật tham khảo do nhóm phát triển soạn, chưa được bác sĩ thẩm định.</p>}
-    {assessment.candidate_conditions.length ? assessment.candidate_conditions.map((item, index) => (
+    <h2>{hasCandidates ? "Các tình trạng có thể cần cân nhắc" : "Chưa thể gợi ý tình trạng cụ thể"}</h2>
+    {hasCandidates && assessment.knowledge_provenance?.clinical_review !== "reviewed" && <p className="provenance-note">Danh sách dựa trên luật tham khảo do nhóm phát triển soạn, chưa được bác sĩ thẩm định.</p>}
+    {hasCandidates ? assessment.candidate_conditions.map((item, index) => (
       <div className={`condition ${index === 0 ? "primary-condition" : ""}`} key={item.name}>
         <div>
           <strong>{item.name}</strong>
@@ -50,8 +51,8 @@ function AssessmentCard({ result }: { result: ConsultationResponse }) {
         </div>
         <span className={`care-${item.care_level}`}>{CARE_LEVEL_LABEL[item.care_level]}</span>
       </div>
-    )) : <div className="grounding-warning">Chưa đủ căn cứ để gợi ý một tình trạng cụ thể; hệ thống không đoán bệnh khi thiếu thông tin.</div>}
-    <p className="result-disclaimer">{assessment.uncertainty}</p>
+    )) : <div className="grounding-warning">{assessment.uncertainty || "Chưa đủ căn cứ để gợi ý một tình trạng cụ thể; hệ thống không đoán bệnh khi thiếu thông tin."}</div>}
+    {hasCandidates && assessment.uncertainty && <p className="result-disclaimer">{assessment.uncertainty}</p>}
     <div className="recommendation"><strong>Bước tiếp theo</strong><p>{assessment.next_action}</p></div>
     {assessment.missing_information.length > 0 && <p className="result-disclaimer">Thông tin còn thiếu: {assessment.missing_information.join(", ")}.</p>}
     <p className="result-disclaimer">{assessment.disclaimer}</p>
