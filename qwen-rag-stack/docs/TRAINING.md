@@ -2,7 +2,7 @@
 
 ## E5D — dữ liệu v2 và giám sát kết thúc lượt
 
-[Runbook](E5D_RUNBOOK.md) và [báo cáo thực chạy](E5D_RESULTS_20261103.md) mô tả E5D riêng biệt.
+[Runbook](E5D_RUNBOOK.md) và [báo cáo thực chạy](E5D_FULL_RESULTS_20261104.md) mô tả E5D riêng biệt.
 Tái sử dụng pipeline Meddies đóng băng, prompt `consult-planner-vi-v2` và validator cũ.
 `prepare_planner_sft --version planner-sft-v2` lọc nhãn dài, tên bệnh, vai hội thoại nghi đảo;
 giữ hash lượt nguồn/câu hỏi, không dùng template hoặc nhãn bệnh synthetic làm target.

@@ -1,7 +1,7 @@
 # Middies Health AI — Qwen/RAG implementation
 
 Đây là frontend/backend chính của luồng nghiên cứu. [Runbook E5D](docs/E5D_RUNBOOK.md)
-ghi các lệnh tái lập; [báo cáo 03/11/2026](docs/E5D_RESULTS_20261103.md) phân biệt kiểm thử,
+ghi các lệnh tái lập; [báo cáo 03–04/11/2026](docs/E5D_FULL_RESULTS_20261104.md) phân biệt kiểm thử,
 pilot GPU, benchmark tự động và những phần chưa có đánh giá bác sĩ.
 
 `MEDDIES_MODEL_PATH=` chọn Qwen3-1.7B Base (E5A). Adapter thiếu sẽ trả lỗi, không chuyển model.

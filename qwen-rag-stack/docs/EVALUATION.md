@@ -2,7 +2,7 @@
 
 ## Vòng E5D ngày 03/11/2026
 
-[Báo cáo và bằng chứng](E5D_RESULTS_20261103.md), [lệnh chạy](E5D_RUNBOOK.md).
+[Báo cáo và bằng chứng](E5D_FULL_RESULTS_20261104.md), [lệnh chạy](E5D_RUNBOOK.md).
 So sánh E5A/B/C/D bắt buộc cùng test hash, ID từng mục, 29 ca hành vi, seed, Planner,
 phiên bản metric, prompt và decoding. Test lịch sử không bị thay đổi. E5A/B/C giữ bằng chứng
 lịch sử; E5D là inference mới, do đó latency khác ngày không phải benchmark phần cứng được kiểm soát.
