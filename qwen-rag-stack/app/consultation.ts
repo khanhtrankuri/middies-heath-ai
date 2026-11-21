@@ -91,13 +91,18 @@ export function restoreConversation(raw: string | null, now = Date.now()): Conve
   try {
     const value = JSON.parse(raw) as ConversationSnapshot;
     if (value.version !== 1 || !Number.isFinite(value.savedAt) || now < value.savedAt || now - value.savedAt > 8 * 3600000
-        || !Array.isArray(value.messages) || !value.messages.length || value.messages.length > MAX_HISTORY_MESSAGES + 2
-        || typeof value.urgent !== "boolean") return null;
-    if (value.messages.some((m) => !Number.isSafeInteger(m.id) || m.id < 1 || !["user", "assistant"].includes(m.role)
-        || typeof m.text !== "string" || m.text.length > 16000 || m.failed)) return null;
-    if (new Set(value.messages.map((m) => m.id)).size !== value.messages.length) return null;
+        || typeof value.urgent !== "boolean" || !validMessages(value.messages)) return null;
     return value;
   } catch { return null; }
+}
+
+/** Shape check for stored transcripts: only successful user/assistant turns with unique ids. */
+export function validMessages(messages: unknown): messages is ChatMessage[] {
+  if (!Array.isArray(messages) || !messages.length || messages.length > MAX_HISTORY_MESSAGES + 2) return false;
+  const list = messages as ChatMessage[];
+  if (list.some((m) => !m || typeof m !== "object" || !Number.isSafeInteger(m.id) || m.id < 1 || !["user", "assistant"].includes(m.role)
+      || typeof m.text !== "string" || m.text.length > 16000 || m.failed)) return false;
+  return new Set(list.map((m) => m.id)).size === list.length;
 }
 
 export function quickReplies(result: ConsultationResponse | null): string[] {

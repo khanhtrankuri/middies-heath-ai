@@ -1,62 +1,42 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { CARE_LEVEL_LABEL, ChatMessage, collectedFacts, CONVERSATION_STORAGE_KEY, ConsultationResponse, consultationError, localEmergencyKind, MAX_HISTORY_MESSAGES, MAX_MESSAGE_LENGTH, modelLabel, quickReplies, restoreConversation, safeSourceUrl } from "./consultation";
+import { ArrowUp, Check, ChevronLeft, ChevronRight, ClipboardList, HeartPulse, History, Info, Loader2, MessageSquare, Phone, Plus, RotateCcw, Stethoscope } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { AssessmentCard, EmergencyCard, Sources, Tag } from "./_components/cards";
+import { HistoryPane, RecordPane, ReportDialog } from "./_components/panes";
+import { ChatMessage, collectedFacts, CONVERSATION_STORAGE_KEY, ConsultationResponse, consultationError, localEmergencyKind, MAX_HISTORY_MESSAGES, MAX_MESSAGE_LENGTH, modelLabel, quickReplies, restoreConversation } from "./consultation";
+import { buildDoctorReport, type DoctorReport, reportToText } from "./report";
+import { lastResult, newSessionId, parseSessions, serializeSessions, SESSIONS_STORAGE_KEY, type StoredSession, upsertSession } from "./sessions";
 
 type Message = ChatMessage;
 type ReadyResponse = { api: boolean; model: boolean; rag: boolean; model_identity?: ConsultationResponse["model_identity"] };
+type MobileView = "history" | "chat" | "record";
+type Layout = { history: boolean; record: boolean };
 
 const API_URL = (process.env.NEXT_PUBLIC_MEDDIES_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
+const LAYOUT_STORAGE_KEY = "meddies.layout.v1";
 const firstPrompts = ["Tôi bị đau đầu và hơi chóng mặt", "Tôi ho, đau họng và sốt nhẹ", "Tôi đau bụng sau khi ăn"];
 const initialMessage: Message = {
   id: 1,
   role: "assistant",
   text: "Chào bạn, mình là MedAI — trợ lý hỗ trợ sàng lọc sức khỏe ban đầu. Hôm nay bạn đang gặp triệu chứng gì?",
 };
+const STEPS = [
+  { label: "Mô tả triệu chứng", hint: "Bạn đang cảm thấy thế nào?" },
+  { label: "Câu hỏi bổ sung", hint: "Thời gian và mức độ" },
+  { label: "Gợi ý tham khảo", hint: "Khả năng và bước tiếp theo" },
+];
+const MOBILE_TABS: { id: MobileView; label: string; icon: typeof History }[] = [
+  { id: "history", label: "Lịch sử", icon: History },
+  { id: "chat", label: "Tư vấn", icon: MessageSquare },
+  { id: "record", label: "Hồ sơ", icon: ClipboardList },
+];
 
-function Sources({ result }: { result: ConsultationResponse }) {
-  if (result.action === "ASK_MORE" || result.action === "EMERGENCY" || result.action === "OUT_OF_SCOPE") return null;
-  return <div className="result-card source-panel">
-    <div className="result-heading"><span>NGUỒN THAM KHẢO</span><em>{result.grounding_status === "grounded" ? "Có trích dẫn" : "Chưa kiểm chứng"}</em></div>
-    <h2>Nguồn cho câu trả lời này</h2>
-    {result.citations.length ? result.citations.map((source) => {
-      const url = safeSourceUrl(source.source_url);
-      return <article className="source-card" key={source.citation_id}>
-        <div className="source-title"><span>[{source.citation_id}]</span><strong>{source.title ?? "Tài liệu tham khảo"}</strong></div>
-        {(source.organization || source.publication_date) && <small>{[source.organization, source.publication_date].filter(Boolean).join(" · ")}</small>}
-        <small>{source.review_status === "clinician_reviewed" ? "Đã có rà soát chuyên môn" : source.review_status === "source_checked" ? "Đã kiểm tra xuất xứ nguồn" : "Chưa thẩm định"}{source.source_version ? ` · ${source.source_version}` : ""}</small>
-        <p>{source.snippet}</p>
-        <div className="source-meta"><span>{[source.section && `Mục ${source.section}`, source.page && `Trang ${source.page}`].filter(Boolean).join(" · ")}</span>{url && <a href={url} target="_blank" rel="noopener noreferrer">Mở nguồn ↗</a>}</div>
-      </article>;
-    }) : <div className="grounding-warning">Câu trả lời chưa có nguồn tham khảo được xác nhận. Hãy trao đổi với nhân viên y tế để được đánh giá phù hợp.</div>}
-    {result.disclaimer && <p className="result-disclaimer">{result.disclaimer}</p>}
-  </div>;
-}
-
-function AssessmentCard({ result }: { result: ConsultationResponse }) {
-  const assessment = result.assessment;
-  if (result.action !== "FINALIZE" || !assessment?.eligible) return null;
-  const hasCandidates = assessment.candidate_conditions.length > 0;
-  return <div className="result-card assessment-card">
-    <div className="result-heading"><span>KHẢ NĂNG LIÊN QUAN</span><em>Không phải chẩn đoán</em></div>
-    <h2>{hasCandidates ? "Các tình trạng có thể cần cân nhắc" : "Chưa thể gợi ý tình trạng cụ thể"}</h2>
-    {hasCandidates && assessment.knowledge_provenance?.clinical_review !== "reviewed" && <p className="provenance-note">Danh sách dựa trên luật tham khảo do nhóm phát triển soạn, chưa được bác sĩ thẩm định.</p>}
-    {hasCandidates ? assessment.candidate_conditions.map((item, index) => (
-      <div className={`condition ${index === 0 ? "primary-condition" : ""}`} key={item.name}>
-        <div>
-          <strong>{item.name}</strong>
-          <small>{item.explanation}</small>
-          {item.supporting_evidence.length > 0 && <small><b>Dựa trên:</b> {item.supporting_evidence.join("; ")}</small>}
-          {item.missing_evidence.length > 0 && <small><b>Chưa xác nhận:</b> {item.missing_evidence.join("; ")}</small>}
-        </div>
-        <span className={`care-${item.care_level}`}>{CARE_LEVEL_LABEL[item.care_level]}</span>
-      </div>
-    )) : <div className="grounding-warning">{assessment.uncertainty || "Chưa đủ căn cứ để gợi ý một tình trạng cụ thể; hệ thống không đoán bệnh khi thiếu thông tin."}</div>}
-    {hasCandidates && assessment.uncertainty && <p className="result-disclaimer">{assessment.uncertainty}</p>}
-    <div className="recommendation"><strong>Bước tiếp theo</strong><p>{assessment.next_action}</p></div>
-    {assessment.missing_information.length > 0 && <p className="result-disclaimer">Thông tin còn thiếu: {assessment.missing_information.join(", ")}.</p>}
-    <p className="result-disclaimer">{assessment.disclaimer}</p>
-  </div>;
+/** Same mapping as the live response handler in submit(), used when a stored session is reopened. */
+function stageOf(urgent: boolean, result: ConsultationResponse | null): "symptom" | "followup" | "result" {
+  if (urgent) return "result";
+  if (!result || result.action === "OUT_OF_SCOPE") return "symptom";
+  return result.action === "ASK_MORE" ? "followup" : "result";
 }
 
 export default function Home() {
@@ -64,45 +44,81 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [stage, setStage] = useState<"symptom" | "followup" | "result">("symptom");
   const [urgent, setUrgent] = useState(false);
+  const [selfHarm, setSelfHarm] = useState(false);
   const [result, setResult] = useState<ConsultationResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [modelReady, setModelReady] = useState<boolean | null>(null);
   const [modelIdentity, setModelIdentity] = useState<ConsultationResponse["model_identity"]>();
-  const [sessionRestored, setSessionRestored] = useState(false);
   const [ragReady, setRagReady] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failedMessage, setFailedMessage] = useState<Message | null>(null);
+  const [sessions, setSessions] = useState<StoredSession[]>([]);
+  const [activeId, setActiveId] = useState("");
+  const [createdAt, setCreatedAt] = useState(0);
+  const [storageReady, setStorageReady] = useState(false);
+  const [now, setNow] = useState(0);
+  const [layout, setLayout] = useState<Layout>({ history: true, record: true });
+  const [mobileView, setMobileView] = useState<MobileView>("chat");
+  const [report, setReport] = useState<DoctorReport | null>(null);
   const nextMessageId = useRef(2);
   const activeRequest = useRef<AbortController | null>(null);
+  const persistPending = useRef(false);
   const transcriptEnd = useRef<HTMLDivElement | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
 
+  function loadConversation(next: Message[], nextUrgent: boolean) {
+    const last = lastResult(next);
+    setMessages(next); setResult(last); setUrgent(nextUrgent); setSelfHarm(false);
+    setStage(stageOf(nextUrgent, last));
+    nextMessageId.current = Math.max(...next.map((m) => m.id)) + 1;
+  }
+
   useEffect(() => {
-    // Read after hydration: server rendering must never access browser storage.
+    // Browser storage is read only after hydration; server rendering never touches it.
     function restore() {
+      const time = Date.now();
+      let stored: StoredSession[] = [];
       try {
-        const snapshot = restoreConversation(window.sessionStorage.getItem(CONVERSATION_STORAGE_KEY));
-        if (snapshot) {
-          const lastResult = [...snapshot.messages].reverse().find((m) => m.result)?.result ?? null;
-          setMessages(snapshot.messages); setResult(lastResult); setUrgent(snapshot.urgent);
-          setStage(snapshot.urgent || lastResult?.action === "FINALIZE" ? "result" : lastResult?.action === "ASK_MORE" ? "followup" : "symptom");
-          nextMessageId.current = Math.max(...snapshot.messages.map((m) => m.id)) + 1;
+        stored = parseSessions(window.localStorage.getItem(SESSIONS_STORAGE_KEY), time);
+        // One-time move of the previous tab-only snapshot into the session list.
+        const legacy = restoreConversation(window.sessionStorage.getItem(CONVERSATION_STORAGE_KEY), time);
+        if (legacy) {
+          stored = upsertSession(stored, { id: newSessionId(), createdAt: legacy.savedAt, updatedAt: legacy.savedAt, urgent: legacy.urgent, messages: legacy.messages });
+          window.sessionStorage.removeItem(CONVERSATION_STORAGE_KEY);
         }
-      } catch { /* Storage may be disabled; in-memory conversation still works. */ }
-      setSessionRestored(true);
+        const savedLayout = JSON.parse(window.localStorage.getItem(LAYOUT_STORAGE_KEY) ?? "null") as Partial<Layout> | null;
+        if (savedLayout) setLayout({ history: savedLayout.history !== false, record: savedLayout.record !== false });
+      } catch { /* Storage may be disabled; the in-memory conversation still works. */ }
+      setSessions(stored);
+      const latest = stored[0];
+      if (latest) { setActiveId(latest.id); setCreatedAt(latest.createdAt); loadConversation(latest.messages, latest.urgent); }
+      else { setActiveId(newSessionId()); setCreatedAt(time); }
+      setNow(time);
+      setStorageReady(true);
     }
     restore();
+    const tick = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => window.clearInterval(tick);
   }, []);
 
   useEffect(() => {
-    if (!sessionRestored || loading) return;
-    try {
-      const successful = messages.filter((m) => !m.failed);
-      if (successful.length <= 1) window.sessionStorage.removeItem(CONVERSATION_STORAGE_KEY);
-      else window.sessionStorage.setItem(CONVERSATION_STORAGE_KEY, JSON.stringify({ version: 1, savedAt: Date.now(), messages: successful, urgent }));
-    } catch { /* Quota/private-browser restrictions do not block consultation. */ }
-  }, [messages, urgent, loading, sessionRestored]);
+    if (!storageReady || loading || !persistPending.current) return;
+    persistPending.current = false;
+    const time = Date.now();
+    const successful = messages.filter((m) => !m.failed);
+    setSessions((current) => {
+      const next = upsertSession(current, { id: activeId, createdAt: createdAt || time, updatedAt: time, urgent, messages: successful });
+      try { window.localStorage.setItem(SESSIONS_STORAGE_KEY, serializeSessions(next)); } catch { /* Quota/private mode: keep in memory. */ }
+      return next;
+    });
+    setNow(time);
+  }, [messages, urgent, loading, storageReady, activeId, createdAt]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    try { window.localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout)); } catch { /* ignore */ }
+  }, [layout, storageReady]);
 
   useEffect(() => {
     let controller: AbortController;
@@ -112,21 +128,21 @@ export default function Home() {
       controller = new AbortController();
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
       await fetch(`${API_URL}/ready`, { signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Backend health check failed");
-        const readiness = (await response.json()) as ReadyResponse;
-        if (disposed) return;
-        setApiOnline(readiness.api);
-        setModelReady(readiness.model);
-        setModelIdentity(readiness.model_identity);
-        setRagReady(readiness.rag);
-      })
-      .catch((error: unknown) => {
-        if (disposed || (error instanceof DOMException && error.name === "AbortError")) return;
-        setApiOnline(false);
-        setModelReady(false);
-        setRagReady(false);
-      });
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Backend health check failed");
+          const readiness = (await response.json()) as ReadyResponse;
+          if (disposed) return;
+          setApiOnline(readiness.api);
+          setModelReady(readiness.model);
+          setModelIdentity(readiness.model_identity);
+          setRagReady(readiness.rag);
+        })
+        .catch((cause: unknown) => {
+          if (disposed || (cause instanceof DOMException && cause.name === "AbortError")) return;
+          setApiOnline(false);
+          setModelReady(false);
+          setRagReady(false);
+        });
     }
     void checkReadiness();
     const interval = window.setInterval(() => void checkReadiness(), 30000);
@@ -147,10 +163,19 @@ export default function Home() {
   const facts = collectedFacts(result?.dialogue_state);
   const missing = result?.action === "ASK_MORE" ? result.missing_information ?? [] : [];
   const historyFull = messages.filter((item) => !item.failed).length >= MAX_HISTORY_MESSAGES;
+  const stub = result?.provider === "stub" || result?.model_identity?.provider === "StubProvider" || modelIdentity?.provider === "StubProvider";
+  const reportText = useMemo(() => (report ? reportToText(report) : ""), [report]);
+  const status = apiOnline === null
+    ? { tone: "neutral" as const, text: "Đang kiểm tra kết nối" }
+    : !apiOnline ? { tone: "danger" as const, text: "Chưa kết nối dịch vụ" }
+      : !modelReady ? { tone: "warning" as const, text: "Trợ lý chưa sẵn sàng" }
+        : ragReady ? { tone: "success" as const, text: "Sẵn sàng · có nguồn tham khảo" }
+          : { tone: "warning" as const, text: "Sẵn sàng · chưa có nguồn tham khảo" };
 
   function addExchange(userText: string, assistantText: string) {
     const id = nextMessageId.current;
     nextMessageId.current += 2;
+    persistPending.current = true;
     setMessages((current) => [...current, { id, role: "user", text: userText }, { id: id + 1, role: "assistant", text: assistantText }]);
   }
 
@@ -176,14 +201,16 @@ export default function Home() {
     setError(null);
     setFailedMessage(null);
     setInput("");
+    setMobileView("chat");
 
-    // Luôn cảnh báo ngay tại trình duyệt, kể cả khi backend không kết nối được.
+    // Always warn in the browser first, even when the backend is unreachable.
     const emergencyKind = localEmergencyKind(clean);
     if (emergencyKind) {
       addExchange(clean, emergencyKind === "self_harm"
         ? "Cảm ơn bạn đã chia sẻ điều này. Bạn không phải đối mặt với cảm giác này một mình. Nếu bạn đang nghĩ đến việc làm hại bản thân hoặc không chắc mình an toàn lúc này, hãy gọi 115 hoặc đến cơ sở cấp cứu gần nhất ngay. Hãy liên hệ một người bạn tin tưởng và nhờ họ ở cạnh bạn."
         : "Triệu chứng bạn mô tả có thể cần được đánh giá khẩn cấp. Hãy gọi 115 hoặc đến cơ sở cấp cứu gần nhất ngay; không nên chờ tư vấn trực tuyến.");
       setUrgent(true);
+      setSelfHarm(emergencyKind === "self_harm");
       setResult(null);
       setStage("result");
       return;
@@ -202,6 +229,7 @@ export default function Home() {
       const data = await callConsultation(clean, controller.signal);
       if (activeRequest.current !== controller) return;
       const assistantId = nextMessageId.current++;
+      persistPending.current = true;
       setMessages((current) => [...current, { id: assistantId, role: "assistant", text: data.reply, result: data }]);
       setResult(data);
       if (data.action === "ASK_MORE") {
@@ -211,6 +239,7 @@ export default function Home() {
         setUrgent(false);
       } else {
         setUrgent(data.action === "EMERGENCY");
+        setSelfHarm(false);
         setStage("result");
       }
       setApiOnline(true);
@@ -228,74 +257,193 @@ export default function Home() {
   }
 
   function handleSubmit(event: FormEvent) { event.preventDefault(); void submit(input); }
-  function resetChat() {
+
+  function cancelRequest() {
     activeRequest.current?.abort();
     activeRequest.current = null;
+    setLoading(false); setError(null); setFailedMessage(null); setInput("");
+  }
+
+  function resetChat() {
+    cancelRequest();
     const id = nextMessageId.current++;
     setMessages([{ ...initialMessage, id }]);
-    setStage("symptom"); setUrgent(false); setResult(null); setInput(""); setLoading(false); setError(null); setFailedMessage(null);
+    setStage("symptom"); setUrgent(false); setSelfHarm(false); setResult(null);
+    setActiveId(newSessionId()); setCreatedAt(Date.now());
+    setMobileView("chat");
     composer.current?.focus();
   }
 
+  function selectSession(session: StoredSession) {
+    if (session.id === activeId) { setMobileView("chat"); return; }
+    cancelRequest();
+    setActiveId(session.id); setCreatedAt(session.createdAt);
+    loadConversation(session.messages, session.urgent);
+    setMobileView("chat");
+  }
+
+  function writeSessions(next: StoredSession[]) {
+    setSessions(next);
+    try {
+      if (next.length) window.localStorage.setItem(SESSIONS_STORAGE_KEY, serializeSessions(next));
+      else window.localStorage.removeItem(SESSIONS_STORAGE_KEY);
+    } catch { /* ignore */ }
+  }
+
+  function deleteSession(id: string) {
+    writeSessions(sessions.filter((s) => s.id !== id));
+    if (id === activeId) resetChat();
+  }
+
+  function clearAll() { writeSessions([]); resetChat(); }
+
+  function openReport() { setReport(buildDoctorReport(messages, result, urgent)); }
+
   return (
-    <main className="app-shell">
+    <div className="app">
+      <a className="skip-link" href="#health-message">Tới ô nhập triệu chứng</a>
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="Trang chủ MedAI"><span className="brand-mark">✦</span><span>MedAI</span></a>
-        <div className="top-actions">
-          <span className="secure-label" role="status"><span className={`status-dot ${apiOnline && modelReady && ragReady ? "" : "unavailable"}`} /> {apiOnline === null ? "Đang kiểm tra kết nối" : !apiOnline ? "Chưa kết nối dịch vụ" : !modelReady ? "Trợ lý chưa sẵn sàng" : ragReady ? "Nguồn tham khảo sẵn sàng" : "Nguồn tham khảo chưa sẵn sàng"}</span>
-          <button className="new-chat" onClick={resetChat}>＋ Cuộc trò chuyện mới</button>
-        </div>
+        <a className="brand" href="#top" aria-label="MedAI — trang chủ">
+          <span className="brand-mark"><HeartPulse size={18} aria-hidden="true" /></span>
+          <span className="brand-name">MedAI</span>
+        </a>
+        <span className="topbar-status" role="status"><Tag tone={status.tone}>{status.text}</Tag></span>
+        <span className="topbar-spacer" />
+        <button type="button" className="btn btn-ghost topbar-new" onClick={resetChat}><Plus size={16} aria-hidden="true" /> Cuộc trò chuyện mới</button>
+        <a className="btn btn-danger-outline" href="tel:115"><Phone size={16} aria-hidden="true" /> Cấp cứu 115</a>
       </header>
 
-      <section className="notice" role="note"><span>ⓘ</span><p><strong>Nguyên mẫu nghiên cứu:</strong> Chưa được chứng nhận sử dụng lâm sàng. MedAI chỉ cung cấp thông tin tham khảo, không thay thế bác sĩ.</p></section>
+      <p className="notice" role="note"><Info size={15} aria-hidden="true" /><span><strong>Nguyên mẫu nghiên cứu:</strong> chưa được chứng nhận sử dụng lâm sàng. MedAI chỉ cung cấp thông tin tham khảo, không thay thế bác sĩ.</span></p>
 
-      <div className="workspace" id="top">
-        <aside className="left-panel">
-          <div><p className="eyebrow">PHIÊN TƯ VẤN</p><h1>Hiểu triệu chứng,<br />chủ động chăm sóc.</h1><p className="intro">Trả lời một vài câu hỏi để nhận định hướng chăm sóc sức khỏe ban đầu phù hợp hơn.</p></div>
-          <div className="steps" aria-label="Tiến trình tư vấn">
-            {[["01", "Mô tả triệu chứng", "Bạn đang cảm thấy thế nào?"], ["02", "Câu hỏi bổ sung", "Thời gian và mức độ"], ["03", "Gợi ý tham khảo", "Khả năng và bước tiếp theo"]].map((item, index) => (
-              <div className={`step ${progress >= index + 1 ? "active" : ""}`} key={item[0]}><span className="step-number">{progress > index + 1 ? "✓" : item[0]}</span><div><strong>{item[1]}</strong><small>{item[2]}</small></div></div>
-            ))}
+      <main className="workspace" id="top" data-history={layout.history} data-record={layout.record}>
+        <section className="pane pane-history" aria-label="Lịch sử trò chuyện" data-mobile-active={mobileView === "history"} data-collapsed={!layout.history}>
+          <div className="pane-header">
+            {layout.history && <h2 className="pane-title">Cuộc trò chuyện</h2>}
+            <div className="pane-tools">
+              {layout.history && <button type="button" className="btn btn-ghost btn-icon" onClick={resetChat} title="Cuộc trò chuyện mới"><Plus size={18} aria-hidden="true" /><span className="sr-only">Cuộc trò chuyện mới</span></button>}
+              <button type="button" className="btn btn-ghost btn-icon desktop-only" onClick={() => setLayout((l) => ({ ...l, history: !l.history }))} aria-expanded={layout.history} aria-controls="history-body" title={layout.history ? "Thu gọn lịch sử" : "Mở lịch sử"}>
+                {layout.history ? <ChevronLeft size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}
+                <span className="sr-only">{layout.history ? "Thu gọn lịch sử" : "Mở lịch sử"}</span>
+              </button>
+            </div>
           </div>
-          <div className="privacy-card"><span>⌾</span><div><strong>Quyền riêng tư của bạn</strong><p>Không nhập họ tên, số điện thoại hoặc thông tin định danh cá nhân.</p></div></div>
-        </aside>
+          <div className="pane-body" id="history-body">
+            {layout.history || mobileView === "history"
+              ? <HistoryPane sessions={sessions} activeId={activeId} now={now} onSelect={selectSession} onDelete={deleteSession} onClearAll={clearAll} />
+              : <button type="button" className="rail-label" onClick={() => setLayout((l) => ({ ...l, history: true }))}><History size={18} aria-hidden="true" /><span>Lịch sử</span></button>}
+          </div>
+        </section>
 
-        <section className="chat-panel" aria-label="Hội thoại tư vấn sức khỏe">
-          <div className="chat-header"><div className="doctor-avatar">M</div><div><strong>Trợ lý sức khỏe MedAI</strong><span>Hỗ trợ thông tin và sàng lọc ban đầu</span></div></div>
-          <div className="provenance-note" role="status">Mô hình hiện tại: {modelLabel(modelIdentity)}</div>
-          <div className="messages" aria-live="polite">
-            {(result?.provider === "stub" || result?.model_identity?.provider === "StubProvider") && <div className="grounding-warning">Chế độ kiểm thử: đang dùng phản hồi mẫu, chưa sử dụng mô hình AI tư vấn thật.</div>}
-            <div className="date-divider"><span>HÔM NAY</span></div>
-            {messages.map((message) => <div key={message.id}><div className={`message-row ${message.role} ${message.failed ? "failed" : ""}`}>{message.role === "assistant" && <div className="mini-avatar">M</div>}<div className="message-bubble">{message.text}{message.failed && <small>Chưa gửi thành công</small>}{message.result?.action === "ASK_MORE" && message.result.next_question?.slot_label && <small className="question-reason">Vì sao hỏi: cần làm rõ {message.result.next_question.slot_label}.</small>}</div></div>{message.result && <AssessmentCard result={message.result} />}{message.result && <Sources result={message.result} />}</div>)}
-            {loading && <div className="message-row assistant"><div className="mini-avatar">M</div><div className="message-bubble">Đang tổng hợp thông tin…</div></div>}
+        <section className="pane pane-chat" aria-label="Hội thoại tư vấn sức khỏe" data-mobile-active={mobileView === "chat"}>
+          <div className="chat-header">
+            <div className="assistant-id">
+              <span className="avatar"><Stethoscope size={18} aria-hidden="true" /></span>
+              <div><h1 className="chat-title">Trợ lý sức khỏe MedAI</h1><p className="chat-sub">{modelLabel(modelIdentity)}</p></div>
+            </div>
+            <ol className="stepper" aria-label="Tiến trình tư vấn">
+              {STEPS.map((step, index) => {
+                const state = progress > index + 1 ? "done" : progress === index + 1 ? "current" : "todo";
+                return (
+                  <li key={step.label} className="step" data-state={state} aria-current={state === "current" ? "step" : undefined} title={step.hint}>
+                    <span className="step-dot">{state === "done" ? <Check size={12} aria-hidden="true" /> : index + 1}</span>
+                    <span className="step-label">{step.label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
 
-            {urgent && <div className="emergency-card" role="alert"><strong>⚠ Cần trợ giúp khẩn cấp</strong><p>Gọi <a href="tel:115"><b>115</b></a> (Việt Nam) hoặc đến khoa Cấp cứu gần nhất. Nếu có thể, hãy nhờ người thân đi cùng.</p>{result?.emergency_flags && result.emergency_flags.length > 0 && <p>Dấu hiệu được ghi nhận: {result.emergency_flags.join(", ")}.</p>}</div>}
+          <div className="messages" aria-live="polite" aria-busy={loading}>
+            {stub && <p className="callout" data-tone="warning">Chế độ kiểm thử: đang dùng phản hồi mẫu, chưa sử dụng mô hình AI tư vấn thật.</p>}
+            {messages.map((message) => (
+              <div key={message.id} className="turn">
+                <div className="message-row" data-role={message.role} data-failed={message.failed ? "true" : undefined}>
+                  {message.role === "assistant" && <span className="avatar avatar-sm"><Stethoscope size={14} aria-hidden="true" /></span>}
+                  <div className="bubble">
+                    {message.text}
+                    {message.failed && <small className="bubble-note">Chưa gửi thành công</small>}
+                    {message.result?.action === "ASK_MORE" && message.result.next_question?.slot_label && <small className="bubble-note">Vì sao hỏi: cần làm rõ {message.result.next_question.slot_label}.</small>}
+                  </div>
+                </div>
+                {message.result && <AssessmentCard result={message.result} />}
+                {message.result && <Sources result={message.result} />}
+              </div>
+            ))}
+            {loading && (
+              <div className="message-row" data-role="assistant">
+                <span className="avatar avatar-sm"><Stethoscope size={14} aria-hidden="true" /></span>
+                <div className="bubble typing"><Loader2 size={15} className="spin" aria-hidden="true" /> Đang tổng hợp thông tin…</div>
+              </div>
+            )}
 
-            {error && <div className="request-error" role="alert"><p>{error}</p>{failedMessage && <button disabled={loading} onClick={() => void submit(failedMessage.text, failedMessage.id)}>Thử gửi lại</button>}</div>}
-            {historyFull && <div className="grounding-warning">Phiên tư vấn đã đạt giới hạn. Chọn “Cuộc trò chuyện mới” để tiếp tục.</div>}
+            {urgent && <EmergencyCard flags={result?.emergency_flags} selfHarm={selfHarm} />}
 
-            {quickPrompts.length > 0 && !urgent && !historyFull && !failedMessage && <div className="quick-wrap"><p>Gợi ý trả lời</p><div className="quick-list">{quickPrompts.map((prompt) => <button disabled={loading} key={prompt} onClick={() => void submit(prompt)}>{prompt}<span>→</span></button>)}</div></div>}
-            {result?.action === "ASK_MORE" && !urgent && !failedMessage && <div className="quick-list"><button disabled={loading || historyFull} onClick={() => void submit("Tôi không biết và muốn dừng lại.")}>Không đủ thông tin · Dừng hỏi bệnh</button></div>}
+            {error && (
+              <div className="callout request-error" data-tone="danger" role="alert">
+                <p>{error}</p>
+                {failedMessage && <button type="button" className="btn btn-sm" disabled={loading} onClick={() => void submit(failedMessage.text, failedMessage.id)}><RotateCcw size={14} aria-hidden="true" /> Thử gửi lại</button>}
+              </div>
+            )}
+            {historyFull && <p className="callout" data-tone="warning">Phiên tư vấn đã đạt giới hạn. Chọn “Cuộc trò chuyện mới” để tiếp tục.</p>}
+
+            {quickPrompts.length > 0 && !urgent && !historyFull && !failedMessage && (
+              <div className="quick">
+                <p className="eyebrow">{stage === "symptom" ? "Bắt đầu nhanh" : "Gợi ý trả lời"}</p>
+                <div className="chips">{quickPrompts.map((prompt) => <button type="button" className="chip" disabled={loading} key={prompt} onClick={() => void submit(prompt)}>{prompt}</button>)}</div>
+              </div>
+            )}
+            {result?.action === "ASK_MORE" && !urgent && !failedMessage && (
+              <div className="chips"><button type="button" className="chip chip-muted" disabled={loading || historyFull} onClick={() => void submit("Tôi không biết và muốn dừng lại.")}>Không đủ thông tin · Dừng hỏi bệnh</button></div>
+            )}
             <div ref={transcriptEnd} />
           </div>
 
           <form className="composer" onSubmit={handleSubmit}>
             <label htmlFor="health-message" className="sr-only">Nhập triệu chứng</label>
-            <textarea ref={composer} id="health-message" value={input} readOnly={loading} maxLength={MAX_MESSAGE_LENGTH} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(input); } }} placeholder="Mô tả triệu chứng hoặc đặt câu hỏi sức khỏe..." rows={2} aria-describedby="composer-help" />
-            <button className="send-button" disabled={loading || !input.trim()} type="submit" aria-label="Gửi tin nhắn">↑</button><p id="composer-help">Enter để gửi · Shift + Enter để xuống dòng <span>{input.length}/{MAX_MESSAGE_LENGTH}</span></p>
+            <textarea ref={composer} id="health-message" value={input} readOnly={loading} maxLength={MAX_MESSAGE_LENGTH} rows={2}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+                event.preventDefault();
+                if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return;
+                void submit(input);
+              }}
+              placeholder="Mô tả triệu chứng hoặc đặt câu hỏi sức khỏe…" aria-describedby="composer-help" />
+            <button className="btn btn-primary btn-send" disabled={loading || !input.trim()} type="submit" aria-label="Gửi tin nhắn">
+              {loading ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <ArrowUp size={18} aria-hidden="true" />}
+            </button>
+            <p id="composer-help" className="composer-help"><span>Enter để gửi · Shift + Enter xuống dòng</span><span>{input.length}/{MAX_MESSAGE_LENGTH}</span></p>
           </form>
         </section>
 
-        <aside className="right-panel">
-          <p className="eyebrow">THÔNG TIN ĐÃ THU THẬP</p><div className="summary-card">{facts.length ? facts.map((fact) => <div className="summary-item" key={fact.label}><span>{fact.label}</span><strong>{fact.value}</strong></div>) : <><div className="summary-item"><span>Mô tả ban đầu</span><strong>{summary.symptom}</strong></div><div className="summary-item"><span>Thời gian</span><strong>{summary.duration}</strong></div><div className="summary-item"><span>Mức độ triệu chứng</span><strong>{summary.severity}</strong></div></>}<div className="summary-item"><span>Dấu hiệu khẩn cấp</span><strong className={urgent ? "urgent-text" : ""}>{urgent ? "Cần xử trí ngay" : result ? "Chưa ghi nhận qua mô tả" : "Chưa được đánh giá"}</strong></div></div>
-          {missing.length > 0 && <div className="missing-card"><h3>Thông tin còn thiếu</h3><ul>{missing.map((item) => <li key={item}>{item}</li>)}</ul></div>}
-          {result && <div className="missing-card"><h3>Trạng thái nghiên cứu</h3><p>{result.action} · {result.provider}</p><p>{modelLabel(result.model_identity)}</p>{result.question_source === "template" && <p>Câu hỏi từ Planner Template</p>}{result.model_validation && !result.model_validation.accepted && <p>Đã dùng câu hỏi Planner vì đầu ra model không đạt kiểm tra: {result.model_validation.rejection_reasons.join(", ")}.</p>}</div>}
-          {facts.length > 0 && <p className="provenance-note">Chỉ hiển thị thông tin do bạn cung cấp; khả năng liên quan do hệ thống gợi ý được hiển thị riêng trong khung hội thoại.</p>}
-          <div className="red-flags"><h3>Dấu hiệu cần cấp cứu</h3><p>Gọi 115 ngay nếu có:</p><ul><li>Khó thở hoặc đau ngực</li><li>Ngất, co giật</li><li>Yếu liệt hoặc méo miệng</li><li>Chảy máu nhiều</li></ul></div>
-          {result?.limitations && result.limitations.length > 0 && <div className="data-note limitations"><span>ⓘ</span><div><strong>Giới hạn của kết quả</strong><ul>{result.limitations.map((item) => <li key={item}>{item}</li>)}</ul></div></div>}
-          <div className="data-note"><span>◇</span><p>Nội dung được gửi đến dịch vụ tư vấn để xử lý. Hội thoại được lưu tạm trong tab này để khôi phục khi tải lại, tối đa 8 giờ. Chọn “Cuộc trò chuyện mới” để xóa phiên.</p></div>
-        </aside>
-      </div>
-    </main>
+        <section className="pane pane-record" aria-label="Hồ sơ triệu chứng" data-mobile-active={mobileView === "record"} data-collapsed={!layout.record}>
+          <div className="pane-header">
+            <div className="pane-tools">
+              <button type="button" className="btn btn-ghost btn-icon desktop-only" onClick={() => setLayout((l) => ({ ...l, record: !l.record }))} aria-expanded={layout.record} aria-controls="record-body" title={layout.record ? "Thu gọn hồ sơ" : "Mở hồ sơ"}>
+                {layout.record ? <ChevronRight size={18} aria-hidden="true" /> : <ChevronLeft size={18} aria-hidden="true" />}
+                <span className="sr-only">{layout.record ? "Thu gọn hồ sơ" : "Mở hồ sơ"}</span>
+              </button>
+            </div>
+            {layout.record && <h2 className="pane-title">Hồ sơ triệu chứng</h2>}
+          </div>
+          <div className="pane-body" id="record-body">
+            {layout.record || mobileView === "record"
+              ? <RecordPane facts={facts} summary={summary} urgent={urgent} result={result} missing={missing} onReport={openReport} />
+              : <button type="button" className="rail-label" onClick={() => setLayout((l) => ({ ...l, record: true }))}><ClipboardList size={18} aria-hidden="true" /><span>Hồ sơ</span>{urgent && <span className="rail-alert" aria-label="Có dấu hiệu khẩn cấp" />}</button>}
+          </div>
+        </section>
+      </main>
+
+      <nav className="mobile-tabs" aria-label="Chuyển khu vực">
+        {MOBILE_TABS.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" aria-current={mobileView === id ? "page" : undefined} onClick={() => setMobileView(id)}>
+            <Icon size={20} aria-hidden="true" />{label}
+            {id === "record" && urgent && <span className="tab-alert" aria-label="Có dấu hiệu khẩn cấp" />}
+          </button>
+        ))}
+      </nav>
+
+      <ReportDialog report={report} text={reportText} onClose={() => setReport(null)} />
+    </div>
   );
 }
