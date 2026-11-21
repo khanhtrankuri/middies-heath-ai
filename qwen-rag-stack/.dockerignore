@@ -1,0 +1,19 @@
+# The backend has its own build context (backend/Dockerfile).
+backend
+node_modules
+dist
+.next
+.vinext
+.wrangler
+.sites-runtime
+.git
+.env
+.env.*
+!.env.example
+*.log
+coverage
+docs
+examples
+tests
+Dockerfile
+docker-compose*.yml

@@ -1,5 +1,7 @@
 # Triển khai sau Caddy (port 443)
 
+> Cách nhanh nhất: cả stack (Caddy + web + backend) bằng `docker compose` — xem [DOCKER.md](DOCKER.md).
+
 ```
 Internet ──443/80──> Caddy ──/api, /health, /ready──> uvicorn 127.0.0.1:8000 (FastAPI + middleware)
                        ├──/assets/*──> file tĩnh dist/client
