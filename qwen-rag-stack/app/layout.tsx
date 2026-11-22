@@ -32,6 +32,14 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+// Applies the saved theme before first paint so a manual light/dark choice never flashes.
+const THEME_SCRIPT = `try{var t=localStorage.getItem("meddies.theme.v1");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="vi"><body>{children}</body></html>;
+  return (
+    <html lang="vi" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
+      <body>{children}</body>
+    </html>
+  );
 }

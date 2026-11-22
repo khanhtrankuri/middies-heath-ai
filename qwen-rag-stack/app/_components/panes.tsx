@@ -1,9 +1,14 @@
-import { AlertTriangle, Check, ClipboardCopy, FileText, Info, Lock, Printer, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ClipboardCopy, FileText, Info, Lock, MessagesSquare, Printer, Search, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type ConsultationResponse, modelLabel } from "../consultation";
 import type { DoctorReport } from "../report";
 import { relativeTime, SESSION_STATUS_LABEL, sessionStatus, sessionTitle, type StoredSession } from "../sessions";
 import { Tag } from "./cards";
+
+/** Case- and diacritic-insensitive key so "dau dau" finds "đau đầu". */
+function fold(text: string) {
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase();
+}
 
 export function HistoryPane({ sessions, activeId, now, onSelect, onDelete, onClearAll }: {
   sessions: StoredSession[];
@@ -14,15 +19,32 @@ export function HistoryPane({ sessions, activeId, now, onSelect, onDelete, onCle
   onClearAll: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [query, setQuery] = useState("");
+  const needle = fold(query.trim());
+  const shown = sessions
+    .map((session) => ({ session, title: sessionTitle(session.messages) }))
+    .filter(({ session, title }) => !needle || fold(title).includes(needle) || session.messages.some((m) => m.role === "user" && fold(m.text).includes(needle)));
   return (
     <div className="history">
+      {sessions.length > 3 && (
+        <div className="history-search">
+          <Search size={15} aria-hidden="true" />
+          <label htmlFor="history-search" className="sr-only">Tìm cuộc trò chuyện</label>
+          <input id="history-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo triệu chứng…" autoComplete="off" />
+        </div>
+      )}
       {sessions.length === 0 ? (
-        <p className="empty">Chưa có cuộc trò chuyện nào được lưu trên thiết bị này.</p>
+        <div className="empty">
+          <MessagesSquare size={22} aria-hidden="true" />
+          <p>Chưa có cuộc trò chuyện nào được lưu trên thiết bị này.</p>
+          <p className="note">Các cuộc trò chuyện bạn bắt đầu sẽ xuất hiện tại đây.</p>
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="empty" role="status">Không tìm thấy cuộc trò chuyện phù hợp với “{query.trim()}”.</p>
       ) : (
         <ul className="session-list" aria-label="Cuộc trò chuyện gần đây">
-          {sessions.map((session) => {
+          {shown.map(({ session, title }) => {
             const status = SESSION_STATUS_LABEL[sessionStatus(session)];
-            const title = sessionTitle(session.messages);
             const active = session.id === activeId;
             return (
               <li key={session.id} className="session" data-active={active}>

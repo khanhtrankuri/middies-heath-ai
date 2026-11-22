@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowUp, Check, ChevronLeft, ChevronRight, ClipboardList, HeartPulse, History, Info, Loader2, MessageSquare, Phone, Plus, RotateCcw, Stethoscope } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, ClipboardList, Copy, HeartPulse, History, Info, Loader2, MessageSquare, Monitor, Moon, Phone, Plus, RotateCcw, Square, Stethoscope, Sun } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AssessmentCard, EmergencyCard, Sources, Tag } from "./_components/cards";
 import { HistoryPane, RecordPane, ReportDialog } from "./_components/panes";
+import { Welcome } from "./_components/welcome";
 import { ChatMessage, collectedFacts, CONVERSATION_STORAGE_KEY, ConsultationResponse, consultationError, localEmergencyKind, MAX_HISTORY_MESSAGES, MAX_MESSAGE_LENGTH, modelLabel, quickReplies, restoreConversation } from "./consultation";
 import { buildDoctorReport, type DoctorReport, reportToText } from "./report";
 import { lastResult, newSessionId, parseSessions, serializeSessions, SESSIONS_STORAGE_KEY, type StoredSession, upsertSession } from "./sessions";
@@ -15,7 +16,15 @@ type Layout = { history: boolean; record: boolean };
 
 const API_URL = (process.env.NEXT_PUBLIC_MEDDIES_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 const LAYOUT_STORAGE_KEY = "meddies.layout.v1";
+const THEME_STORAGE_KEY = "meddies.theme.v1";
 const firstPrompts = ["Tôi bị đau đầu và hơi chóng mặt", "Tôi ho, đau họng và sốt nhẹ", "Tôi đau bụng sau khi ăn"];
+const COMPOSER_MAX_HEIGHT = 200;
+type Theme = "system" | "light" | "dark";
+const THEMES: Record<Theme, { next: Theme; label: string; icon: typeof Sun }> = {
+  system: { next: "light", label: "Theo hệ thống", icon: Monitor },
+  light: { next: "dark", label: "Sáng", icon: Sun },
+  dark: { next: "system", label: "Tối", icon: Moon },
+};
 const initialMessage: Message = {
   id: 1,
   role: "assistant",
@@ -61,7 +70,11 @@ export default function Home() {
   const [layout, setLayout] = useState<Layout>({ history: true, record: true });
   const [mobileView, setMobileView] = useState<MobileView>("chat");
   const [report, setReport] = useState<DoctorReport | null>(null);
+  const [theme, setTheme] = useState<Theme>("system");
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
   const nextMessageId = useRef(2);
+  const transcript = useRef<HTMLDivElement | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const persistPending = useRef(false);
   const transcriptEnd = useRef<HTMLDivElement | null>(null);
@@ -89,6 +102,8 @@ export default function Home() {
         }
         const savedLayout = JSON.parse(window.localStorage.getItem(LAYOUT_STORAGE_KEY) ?? "null") as Partial<Layout> | null;
         if (savedLayout) setLayout({ history: savedLayout.history !== false, record: savedLayout.record !== false });
+        const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+        if (savedTheme === "light" || savedTheme === "dark") setTheme(savedTheme);
       } catch { /* Storage may be disabled; the in-memory conversation still works. */ }
       setSessions(stored);
       const latest = stored[0];
@@ -150,11 +165,48 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    // A fresh chat shows the welcome screen from its top; otherwise follow the newest turn.
+    if (!messages.some((item) => item.role === "user")) { transcript.current?.scrollTo({ top: 0 }); return; }
     transcriptEnd.current?.scrollIntoView({ block: "nearest" });
   }, [messages, loading, error]);
 
+  useEffect(() => {
+    // Keep the composer sized to its content, up to a cap where it starts scrolling.
+    const box = composer.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${Math.min(box.scrollHeight, COMPOSER_MAX_HEIGHT)}px`;
+  }, [input]);
+
+  function changeTheme() {
+    const next = THEMES[theme].next;
+    setTheme(next);
+    if (next === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = next;
+    try {
+      if (next === "system") window.localStorage.removeItem(THEME_STORAGE_KEY);
+      else window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch { /* ignore */ }
+  }
+
+  function onTranscriptScroll() {
+    const box = transcript.current;
+    if (box) setAwayFromEnd(box.scrollHeight - box.scrollTop - box.clientHeight > 240);
+  }
+
+  async function copyMessage(message: Message) {
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopiedId(message.id);
+      window.setTimeout(() => setCopiedId((current) => (current === message.id ? null : current)), 2000);
+    } catch { /* Clipboard blocked: nothing to undo. */ }
+  }
+
   const progress = stage === "symptom" ? 1 : stage === "followup" ? 2 : 3;
-  const quickPrompts = stage === "symptom" ? firstPrompts : quickReplies(result);
+  const fresh = !messages.some((item) => item.role === "user");
+  // A fresh chat shows the welcome starters; later "symptom" turns (out of scope) fall back to chips.
+  const quickPrompts = stage === "symptom" ? (fresh ? [] : firstPrompts) : quickReplies(result);
+  const ThemeIcon = THEMES[theme].icon;
   const summary = {
     symptom: result?.patient_state.chief_complaint ?? messages.find((item) => item.role === "user" && !item.failed)?.text ?? "Chưa ghi nhận",
     duration: result?.patient_state.duration ?? "Đang thu thập",
@@ -249,7 +301,7 @@ export default function Home() {
       const failed: Message = { id, role: "user", text: clean, failed: true };
       setMessages((current) => current.map((item) => item.id === id ? failed : item));
       setFailedMessage(failed);
-      setError(controller.signal.aborted ? "Phản hồi lâu hơn dự kiến. Bạn có thể thử gửi lại." : cause instanceof TypeError ? "Không thể kết nối dịch vụ tư vấn. Kiểm tra kết nối rồi thử lại." : cause instanceof Error ? cause.message : "Đã xảy ra lỗi. Vui lòng thử lại.");
+      setError(controller.signal.reason === "user" ? "Đã dừng phản hồi. Bạn có thể gửi lại khi cần." : controller.signal.aborted ? "Phản hồi lâu hơn dự kiến. Bạn có thể thử gửi lại." : cause instanceof TypeError ? "Không thể kết nối dịch vụ tư vấn. Kiểm tra kết nối rồi thử lại." : cause instanceof Error ? cause.message : "Đã xảy ra lỗi. Vui lòng thử lại.");
     } finally {
       window.clearTimeout(timeout);
       if (activeRequest.current === controller) { activeRequest.current = null; setLoading(false); composer.current?.focus(); }
@@ -257,6 +309,9 @@ export default function Home() {
   }
 
   function handleSubmit(event: FormEvent) { event.preventDefault(); void submit(input); }
+
+  /** User-initiated stop: the pending message is kept as "not sent" so it can be retried. */
+  function stopRequest() { activeRequest.current?.abort("user"); }
 
   function cancelRequest() {
     activeRequest.current?.abort();
@@ -309,7 +364,10 @@ export default function Home() {
         </a>
         <span className="topbar-status" role="status"><Tag tone={status.tone}>{status.text}</Tag></span>
         <span className="topbar-spacer" />
-        <button type="button" className="btn btn-ghost topbar-new" onClick={resetChat}><Plus size={16} aria-hidden="true" /> Cuộc trò chuyện mới</button>
+        <button type="button" className="btn btn-ghost topbar-new" onClick={resetChat} title="Cuộc trò chuyện mới"><Plus size={16} aria-hidden="true" /><span className="topbar-new-label">Cuộc trò chuyện mới</span></button>
+        <button type="button" className="btn btn-ghost btn-icon" onClick={changeTheme} title={`Giao diện: ${THEMES[theme].label}`}>
+          <ThemeIcon size={18} aria-hidden="true" /><span className="sr-only">Giao diện: {THEMES[theme].label}. Bấm để đổi sang {THEMES[THEMES[theme].next].label}</span>
+        </button>
         <a className="btn btn-danger-outline" href="tel:115"><Phone size={16} aria-hidden="true" /> Cấp cứu 115</a>
       </header>
 
@@ -353,16 +411,25 @@ export default function Home() {
             </ol>
           </div>
 
-          <div className="messages" aria-live="polite" aria-busy={loading}>
+          <div className="messages" ref={transcript} onScroll={onTranscriptScroll} aria-live="polite" aria-busy={loading}>
             {stub && <p className="callout" data-tone="warning">Chế độ kiểm thử: đang dùng phản hồi mẫu, chưa sử dụng mô hình AI tư vấn thật.</p>}
-            {messages.map((message) => (
+            {fresh && <Welcome disabled={loading} onStart={(prompt) => void submit(prompt)} />}
+            {!fresh && messages.map((message) => (
               <div key={message.id} className="turn">
                 <div className="message-row" data-role={message.role} data-failed={message.failed ? "true" : undefined}>
                   {message.role === "assistant" && <span className="avatar avatar-sm"><Stethoscope size={14} aria-hidden="true" /></span>}
-                  <div className="bubble">
-                    {message.text}
-                    {message.failed && <small className="bubble-note">Chưa gửi thành công</small>}
-                    {message.result?.action === "ASK_MORE" && message.result.next_question?.slot_label && <small className="bubble-note">Vì sao hỏi: cần làm rõ {message.result.next_question.slot_label}.</small>}
+                  <div className="bubble-wrap">
+                    <div className="bubble">
+                      {message.text}
+                      {message.failed && <small className="bubble-note">Chưa gửi thành công</small>}
+                      {message.result?.action === "ASK_MORE" && message.result.next_question?.slot_label && <small className="bubble-note">Vì sao hỏi: cần làm rõ {message.result.next_question.slot_label}.</small>}
+                    </div>
+                    {message.role === "assistant" && message.result && (
+                      <button type="button" className="msg-action" onClick={() => void copyMessage(message)}>
+                        {copiedId === message.id ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                        <span aria-live="polite">{copiedId === message.id ? "Đã sao chép" : "Sao chép"}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
                 {message.result && <AssessmentCard result={message.result} />}
@@ -398,21 +465,28 @@ export default function Home() {
             <div ref={transcriptEnd} />
           </div>
 
+          {awayFromEnd && !fresh && (
+            <button type="button" className="btn btn-sm to-latest" onClick={() => transcriptEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" })}>
+              <ArrowDown size={14} aria-hidden="true" /> Tin mới nhất
+            </button>
+          )}
+
           <form className="composer" onSubmit={handleSubmit}>
             <label htmlFor="health-message" className="sr-only">Nhập triệu chứng</label>
             <textarea ref={composer} id="health-message" value={input} readOnly={loading} maxLength={MAX_MESSAGE_LENGTH} rows={2}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => {
+                if (event.key === "Escape" && loading) { event.preventDefault(); stopRequest(); return; }
                 if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
                 event.preventDefault();
                 if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return;
                 void submit(input);
               }}
               placeholder="Mô tả triệu chứng hoặc đặt câu hỏi sức khỏe…" aria-describedby="composer-help" />
-            <button className="btn btn-primary btn-send" disabled={loading || !input.trim()} type="submit" aria-label="Gửi tin nhắn">
-              {loading ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <ArrowUp size={18} aria-hidden="true" />}
-            </button>
-            <p id="composer-help" className="composer-help"><span>Enter để gửi · Shift + Enter xuống dòng</span><span>{input.length}/{MAX_MESSAGE_LENGTH}</span></p>
+            {loading
+              ? <button className="btn btn-send btn-stop" type="button" onClick={stopRequest} aria-label="Dừng phản hồi" title="Dừng phản hồi (Esc)"><Square size={14} fill="currentColor" aria-hidden="true" /></button>
+              : <button className="btn btn-primary btn-send" disabled={!input.trim()} type="submit" aria-label="Gửi tin nhắn"><ArrowUp size={18} aria-hidden="true" /></button>}
+            <p id="composer-help" className="composer-help"><span>{loading ? "Esc để dừng phản hồi" : "Enter để gửi · Shift + Enter xuống dòng"}</span><span>{input.length}/{MAX_MESSAGE_LENGTH}</span></p>
           </form>
         </section>
 
