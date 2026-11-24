@@ -1,0 +1,140 @@
+% Báo cáo đồ án tốt nghiệp — Ứng dụng AI cho bài toán Y tế
+% Biên dịch: XeLaTeX (Overleaf: Menu -> Compiler -> XeLaTeX), chạy hai lần để có mục lục.
+%   xelatex main.tex && xelatex main.tex
+% Các chỗ [TODO: ...] là thông tin cá nhân/quy định của trường cần bạn điền.
+\documentclass[a4paper,fontsize=13pt,oneside,headings=normal,listof=totoc,bibliography=totoc]{scrreprt}
+
+% ---------- Phông chữ, ngôn ngữ ----------
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\IfFontExistsTF{Times New Roman}
+  {\setmainfont{Times New Roman}}
+  {\setmainfont{TeX Gyre Termes}} % bản sao Times có đủ dấu tiếng Việt (có sẵn trên Overleaf)
+\IfFontExistsTF{Consolas}{\setmonofont[Scale=0.9]{Consolas}}{\setmonofont[Scale=0.9]{DejaVu Sans Mono}}
+\addtokomafont{disposition}{\rmfamily}
+\addtokomafont{chapter}{\Large\bfseries}
+
+% ---------- Trình bày trang (quy định phổ biến; sửa theo quy định của trường) ----------
+\usepackage[top=2.5cm,bottom=2.5cm,left=3.5cm,right=2cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parindent}{1cm}
+\setlength{\parskip}{3pt}
+\usepackage{indentfirst}
+
+% ---------- Gói hỗ trợ ----------
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,labelsep=space}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2cm}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,fit,calc,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,columns=fullflexible}
+\usepackage[hidelinks]{hyperref}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={.},group-minimum-digits=4}
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\code}[1]{\texttt{#1}}
+\let\oldunderscore\_
+\renewcommand{\_}{\oldunderscore\hspace{0pt}}% cho phép xuống dòng sau dấu gạch dưới
+\newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
+\renewcommand{\arraystretch}{1.15}
+
+% ---------- Bìa ----------
+\newcommand{\University}{PHENIKAA UNIVERSITY}
+\newcommand{\ReportTitle}{ĐỒ ÁN TỐT NGHIỆP}
+\newcommand{\TopicTitle}{ỨNG DỤNG AI CHO BÀI TOÁN Y TẾ}
+\newcommand{\StudentName}{Trần Long Khánh}
+\newcommand{\StudentID}{22010449}
+\newcommand{\StudentClass}{K16}
+\newcommand{\Major}{AI\&DS}
+\newcommand{\TrainingType}{Chính Quy}
+\newcommand{\Supervisor}{TS.~Bùi Huy Toàn}
+\newcommand{\ReportPlaceDate}{Hà nội, tháng 11 năm 2026}
+
+\newcommand{\MakeReportCover}{%
+\begin{titlepage}
+  \thispagestyle{empty}
+  \begin{center}
+    \textbf{\fontsize{16pt}{20pt}\selectfont
+      BỘ GIÁO DỤC VÀ ĐÀO TẠO\\[0.25cm]
+      \University}
+
+    \vspace{0.5cm}
+
+    \IfFileExists{imagePKA.png}{%
+      \includegraphics[width=0.38\textwidth]{imagePKA.png}%
+    }{%
+      \fbox{\parbox[c][3.2cm][c]{7cm}{\centering
+        Đặt tệp logo \texttt{imagePKA.png}\\
+        cùng thư mục với tệp \texttt{.tex}}}%
+    }
+
+    \vspace{0.65cm}
+
+    \textbf{\fontsize{20pt}{24pt}\selectfont \ReportTitle}
+
+    \vspace{1.2cm}
+
+    \textbf{\fontsize{17pt}{21pt}\selectfont TÊN ĐỀ TÀI}\\[0.45cm]
+    \textbf{\fontsize{16pt}{20pt}\selectfont \TopicTitle}
+
+    \vfill
+
+    \begin{tabular}{>{\bfseries}p{5.2cm}p{9cm}}
+      Sinh viên thực hiện: & \StudentName\\[0.2cm]
+      Mã số sinh viên: & \StudentID\\[0.2cm]
+      Khóa: & \StudentClass\\[0.2cm]
+      Ngành: & \Major\\[0.2cm]
+      Hệ đào tạo: & \TrainingType\\[0.2cm]
+      Giảng viên hướng dẫn: & \Supervisor\\
+    \end{tabular}
+
+    \vfill
+
+    \textbf{\fontsize{14pt}{17pt}\selectfont \ReportPlaceDate}
+  \end{center}
+\end{titlepage}
+}
+
+\begin{document}
+
+\hypersetup{pageanchor=false}
+\MakeReportCover
+\hypersetup{pageanchor=true}
+
+\pagenumbering{roman}
+\input{chapters/00_front}
+\tableofcontents
+\listoftables
+\listoffigures
+\input{chapters/00_abbrev}
+
+\cleardoublepage
+\pagenumbering{arabic}
+\input{chapters/01_introduction}
+\input{chapters/02_background}
+\input{chapters/03_data}
+\input{chapters/04_design}
+\input{chapters/05_training}
+\input{chapters/06_evaluation}
+\input{chapters/07_application}
+\input{chapters/08_conclusion}
+
+\input{chapters/09_references}
+\appendix
+\input{chapters/10_appendix}
+\input{chapters/11_appendix_tests}
+
+\end{document}

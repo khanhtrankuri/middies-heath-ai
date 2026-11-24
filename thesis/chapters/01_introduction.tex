@@ -1,0 +1,46 @@
+\chapter{Giới thiệu}
+\label{chap:intro}
+
+\section{Bối cảnh và lý do chọn đề tài}
+Người dân thường tìm thông tin sức khỏe trên mạng trước khi đi khám, nhưng thông tin tìm được rời rạc và không gắn
+với triệu chứng cụ thể của họ. Các mô hình ngôn ngữ lớn có thể trò chuyện tự nhiên, song khi dùng trực tiếp cho y tế
+chúng có ba điểm yếu: nêu tên bệnh quá sớm khi chưa đủ thông tin, bỏ sót dấu hiệu cấp cứu, và trả lời cả những câu
+ngoài lĩnh vực.
+
+Đề tài đặt câu hỏi: có thể xây dựng một trợ lý hỏi bệnh tiếng Việt chạy trên phần cứng phổ thông (GPU 8 GB), biết hỏi
+thêm đúng thông tin còn thiếu và an toàn trước các tình huống nguy hiểm hay không?
+
+\section{Mục tiêu}
+\begin{enumerate}
+  \item Xây dựng hệ thống hội thoại thu thập triệu chứng bằng ngôn ngữ tự nhiên và đặt câu hỏi bổ sung.
+  \item Đưa ra một số tình trạng có khả năng liên quan, kèm bằng chứng ủng hộ và thông tin còn thiếu.
+  \item Cung cấp thông tin y tế tham khảo có nguồn, và khuyến nghị người dùng đến cơ sở y tế khi cần.
+  \item Huấn luyện mô hình từ dữ liệu hội thoại y tế tiếng Việt Meddies/meddies-consultant và đo xem fine-tune có cải
+        thiện việc hỏi bệnh không.
+  \item Triển khai thành ứng dụng Web gồm giao diện người dùng và backend phục vụ suy luận mô hình.
+\end{enumerate}
+
+\section{Phạm vi}
+Hệ thống hỗ trợ sàng lọc và cung cấp thông tin ban đầu. Hệ thống không chẩn đoán, không kê đơn hay nêu liều thuốc,
+và không phải thiết bị y tế. Ứng dụng là bản nghiên cứu, không dùng với dữ liệu bệnh nhân thật.
+
+\section{Đóng góp của đồ án}
+\begin{enumerate}
+  \item Một pipeline làm sạch dữ liệu Meddies tiếng Việt có kiểm soát rò rỉ: chia tập theo nhóm bệnh, 0 nhóm bệnh
+        trùng giữa train, validation và test.
+  \item Một kiến trúc tách việc chọn thông tin cần hỏi (Planner theo luật) khỏi việc diễn đạt câu hỏi (mô hình ngôn
+        ngữ), với lớp an toàn chạy trước mô hình.
+  \item Một chuỗi thí nghiệm E1 đến E5D so sánh ghép cặp trên cùng tập kiểm thử, có khoảng tin cậy 95\%, và báo cáo
+        cả kết quả âm tính.
+  \item Một kho tri thức RAG 64 trích đoạn được kiểm tra nguyên văn với nguồn, kèm phép đo truy xuất bằng câu hỏi
+        tiếng Việt.
+  \item Một ứng dụng Web hoàn chỉnh hiển thị thông tin đã thu thập, thông tin còn thiếu, các khả năng liên quan, nguồn
+        tham khảo và cảnh báo cấp cứu, kèm bản tóm tắt để mang đi khám, đóng gói được bằng Docker Compose.
+  \item Một bộ 67 ca kiểm thử đầu cuối có script chấm tự động, chạy trên hệ thống thật và báo cáo cả các ca không đạt.
+\end{enumerate}
+
+\section{Bố cục báo cáo}
+Chương~\ref{chap:background} trình bày cơ sở lý thuyết. Chương~\ref{chap:data} mô tả dữ liệu hội thoại và kho tri
+thức. Chương~\ref{chap:design} trình bày thiết kế hệ thống. Chương~\ref{chap:training} mô tả quá trình huấn luyện.
+Chương~\ref{chap:eval} trình bày thực nghiệm và đánh giá. Chương~\ref{chap:app} mô tả ứng dụng Web và kiểm thử.
+Chương~\ref{chap:conclusion} kết luận, nêu hạn chế và hướng phát triển.

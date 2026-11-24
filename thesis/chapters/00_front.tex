@@ -1,0 +1,60 @@
+\chapter*{Lời cam đoan}
+\addcontentsline{toc}{chapter}{Lời cam đoan}
+
+Tôi xin cam đoan đồ án tốt nghiệp ``Ứng dụng AI cho bài toán y tế''
+do tôi thực hiện dưới sự hướng dẫn của \Supervisor.
+
+Các số liệu và kết quả thực nghiệm trong báo cáo được trình bày trung thực.
+Quy trình thực nghiệm và cách thu thập số liệu được mô tả trong báo cáo
+và kho mã nguồn của đồ án. Các tài liệu, dữ liệu và công trình tham khảo
+được ghi rõ nguồn.
+
+Tôi xin chịu trách nhiệm về nội dung của lời cam đoan này.
+
+\vspace{1cm}
+\noindent\hfill
+\begin{tabular}{c}
+  Hà Nội, ngày \dots{} tháng \dots{} năm 2026 \\
+  Sinh viên \\[2cm]
+  \textbf{\StudentName}
+\end{tabular}
+
+\chapter*{Lời cảm ơn}
+\addcontentsline{toc}{chapter}{Lời cảm ơn}
+Em xin chân thành cảm ơn \Supervisor{} đã hướng dẫn em trong quá trình thực hiện đồ án tốt nghiệp. Những góp ý của thầy đã giúp em xác định phạm vi đề tài, xây dựng hệ thống hỏi bệnh bằng tiếng Việt và trình bày rõ hơn các kết quả thực nghiệm trong báo cáo. \\
+Em xin cảm ơn quý thầy cô Khoa Trí tuệ nhân tạo và Khoa học dữ liệu, Trường Công nghệ thông tin, Đại học Phenikaa, đã trang bị cho em kiến thức và kỹ năng cần thiết để thực hiện đồ án này. \\
+
+Cuối cùng, em xin cảm ơn gia đình và bạn bè đã luôn động viên, chia sẻ và hỗ trợ em trong suốt quá trình học tập và hoàn thành đồ án.
+
+\chapter*{Tóm tắt}
+\addcontentsline{toc}{chapter}{Tóm tắt}
+Đồ án xây dựng một hệ thống hỏi bệnh tiếng Việt: người dùng mô tả triệu chứng, hệ thống hỏi thêm từng câu, sau đó
+nêu các tình trạng có khả năng liên quan, thông tin tham khảo có nguồn và khuyến nghị đi khám. Hệ thống chỉ hỗ trợ
+sàng lọc và cung cấp thông tin ban đầu, không thay thế chẩn đoán của bác sĩ.
+
+Mô hình ngôn ngữ là Qwen3-1.7B, được fine-tune bằng LoRA trên bộ hội thoại y tế Meddies/meddies-consultant
+(\num{58064} hội thoại tiếng Việt, dữ liệu synthetic). Kiến trúc gồm năm lớp: bộ định tuyến cấp cứu, bộ chặn ngoài
+phạm vi, bộ theo dõi trạng thái hội thoại, bộ lập kế hoạch câu hỏi (Planner) và mô hình sinh câu hỏi có kiểm tra đầu
+ra. Câu hỏi kiến thức được trả lời bằng truy xuất (RAG) trên 64 trích đoạn MedlinePlus/NHS đã kiểm tra nguồn.
+Ứng dụng gồm backend FastAPI và giao diện Web Next.js.
+
+Ba kết quả chính trên tập kiểm thử 295 mục từ 100 hội thoại, với các bệnh chưa xuất hiện khi huấn luyện:
+\begin{enumerate}
+  \item Fine-tune trực tiếp trên hội thoại làm mô hình hỏi bệnh nhiều hơn rõ rệt: tỷ lệ lượt có câu hỏi tăng từ
+        0,30 lên 0,88, tỷ lệ nêu bệnh sớm giảm từ 0,44 xuống 0,09. Đổi lại, mô hình hỏi dồn hơn hai câu ở 72\% số lượt.
+  \item Planner theo luật chọn đúng thông tin còn thiếu tốt hơn mọi mô hình ngôn ngữ (0,44 so với 0,25 của adapter
+        tốt nhất) và không bao giờ nêu bệnh sớm.
+  \item Cấu hình tốt nhất là Planner kết hợp Qwen gốc (E5A): 87,8\% câu hỏi do mô hình sinh vượt qua bộ kiểm tra.
+        Các adapter fine-tune cho Planner (E5B, E5C, E5D pilot, E5D full, E5D tuned) đều không vượt được mức này.
+\end{enumerate}
+
+Trên bộ kiểm thử đầu cuối 67 ca mới, chạy trên hệ thống thật, cấu hình E5A đạt 57 ca: toàn bộ ca cấp cứu, hỏi bệnh,
+prompt injection, bẫy liều thuốc và kiểm tra đầu vào đều đạt; các lỗi còn lại nằm ở bộ chặn ngoài phạm vi (3/6 đạt) và
+khả năng trích dẫn nguồn của mô hình 1,7B (8/14 câu hỏi kiến thức đạt). Sau khi sửa các lỗi này, hệ thống đạt 29/32 ca
+trên một bộ kiểm thử mới chưa dùng để chỉnh sửa; hai trong ba lỗi còn lại là từ chối nhầm câu hỏi sức khỏe do chính
+thay đổi bộ chặn gây ra.
+
+Giới hạn quan trọng: mọi chỉ số là phép đo tự động trên dữ liệu synthetic. Chưa có bác sĩ hay người chấm độc lập
+đánh giá, nên không có con số nào trong báo cáo là độ chính xác chẩn đoán.
+
+\textbf{Từ khóa:} hỏi bệnh, mô hình ngôn ngữ lớn, Qwen3, LoRA, RAG, hội thoại hướng nhiệm vụ, an toàn y tế.

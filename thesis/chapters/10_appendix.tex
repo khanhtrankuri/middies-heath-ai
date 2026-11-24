@@ -1,0 +1,38 @@
+\chapter{Lệnh tái lập}
+\label{app:commands}
+Các lệnh chạy trong thư mục \code{qwen-rag-stack/backend} (trừ khi ghi khác).
+
+\section*{Chạy ứng dụng}
+\begin{lstlisting}
+# run in qwen-rag-stack/
+npm run local:doctor     # check model, embedding, index
+npm run local            # Qwen + RAG backend (:8000) and web UI (:5173)
+\end{lstlisting}
+
+\section*{Kiểm thử}
+\begin{lstlisting}
+python -m pytest -q tests
+\end{lstlisting}
+
+\section*{Kho tri thức}
+\begin{lstlisting}
+python -m scripts.build_medlineplus_cards \
+    --output data/knowledge/source_checked_medlineplus_cards_20261118.json
+python -m scripts.ingest_knowledge --input-dir <cards_dir> \
+    --output-dir data/rag_index/source_checked_live_20261118
+python -m scripts.check_vietnamese_retrieval \
+    --index data/rag_index/source_checked_live_20261118 \
+    --output reports/vi_retrieval.json --reranker score
+\end{lstlisting}
+
+\section*{Benchmark E5}
+\begin{lstlisting}
+python -m evals.benchmark_dialogue --backend guided --experiment E5A \
+    --run-name E5A --conversations 100 --max-turn 3
+python -m evals.benchmark_dialogue --backend guided --experiment E5D \
+    --run-name E5D --adapter models/E5D_full_20261103/final_adapter
+\end{lstlisting}
+
+\section*{E5E trên H200}
+Xem \texttt{\nolinkurl{qwen-rag-stack/docs/E5E_TEACHER_RUNBOOK.md}}; config
+\texttt{\nolinkurl{training/configs/medical_planner_teacher_h200.yaml}}.

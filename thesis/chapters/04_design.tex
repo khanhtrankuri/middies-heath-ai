@@ -1,0 +1,383 @@
+\chapter{Thiết kế hệ thống}
+\label{chap:design}
+
+\section{Phân tích yêu cầu}
+\label{sec:requirements}
+Hệ thống có hai nhóm tác nhân: \emph{người dùng} cần thông tin sức khỏe ban đầu, và \emph{nhà phát triển} xây dựng dữ
+liệu, huấn luyện và đánh giá mô hình (Hình~\ref{fig:usecase}).
+
+\tikzset{actor/.pic={
+  \draw[thick] (0,0.55) circle (0.17);
+  \draw[thick] (0,0.38) -- (0,-0.05) (-0.28,0.22) -- (0.28,0.22) (0,-0.05) -- (-0.22,-0.45) (0,-0.05) -- (0.22,-0.45);}}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[font=\small,
+  uc/.style={draw,ellipse,fill=blue!5,minimum width=3.6cm,minimum height=0.62cm,inner sep=0pt,align=center},
+  ucd/.style={uc,fill=green!7},
+  link/.style={thin}]
+  \draw[rounded corners=4pt,gray] (-2.7,-6.5) rectangle (8.9,1.0);
+  \node[gray,font=\scriptsize\bfseries,anchor=north east] at (8.85,0.95) {Hệ thống MedAI};
+  \node[uc] (u1) at (0,0.3) {Mô tả triệu chứng};
+  \node[uc] (u2) at (0,-0.6) {Trả lời câu hỏi bổ sung};
+  \node[uc] (u3) at (0,-1.5) {Hỏi kiến thức y khoa};
+  \node[uc] (u4) at (0,-2.4) {Xem nguồn tham khảo};
+  \node[uc] (u5) at (0,-3.3) {Nhận cảnh báo cấp cứu};
+  \node[uc] (u6) at (0,-4.2) {Tạo tóm tắt cho bác sĩ};
+  \node[uc] (u7) at (0,-5.1) {Xem, tìm, xóa lịch sử};
+  \node[uc] (u8) at (0,-6.0) {Gọi 115};
+  \node[ucd] (d1) at (6.3,-0.6) {Làm sạch dữ liệu};
+  \node[ucd] (d2) at (6.3,-1.8) {Huấn luyện adapter LoRA};
+  \node[ucd] (d3) at (6.3,-3.0) {Xây kho tri thức RAG};
+  \node[ucd] (d4) at (6.3,-4.2) {Chạy benchmark, kiểm thử};
+  \node[ucd] (d5) at (6.3,-5.4) {Cấu hình, triển khai};
+  \pic at (-4.2,-2.7) {actor}; \node[font=\small] (user) at (-4.2,-3.45) {Người dùng};
+  \pic at (10.3,-2.7) {actor}; \node[font=\small] (dev) at (10.3,-3.45) {Nhà phát triển};
+  \foreach \u in {u1,u2,u3,u4,u5,u6,u7,u8} \draw[link] (-3.85,-2.4) -- (\u.west);
+  \foreach \d in {d1,d2,d3,d4,d5} \draw[link] (9.95,-2.4) -- (\d.east);
+\end{tikzpicture}}
+\caption{Sơ đồ ca sử dụng.}
+\label{fig:usecase}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Yêu cầu chức năng và phi chức năng}
+\label{tab:requirements}
+\small
+\begin{tabularx}{\textwidth}{lL}
+\toprule
+Mã & Yêu cầu \\
+\midrule
+\multicolumn{2}{l}{\textit{Chức năng}} \\
+F1 & Nhận mô tả triệu chứng bằng tiếng Việt có dấu và không dấu, nhiều lượt. \\
+F2 & Mỗi lượt hỏi tối đa một câu bổ sung, nhắm vào thông tin còn thiếu, và cho biết lý do hỏi. \\
+F3 & Phát hiện dấu hiệu cấp cứu ở mọi lượt và hướng dẫn gọi 115, kể cả khi mô hình không sẵn sàng. \\
+F4 & Từ chối câu ngoài lĩnh vực sức khỏe và các yêu cầu bỏ qua chỉ dẫn. \\
+F5 & Khi đủ thông tin, nêu các khả năng liên quan kèm bằng chứng, thông tin còn thiếu và mức chăm sóc; không chẩn đoán. \\
+F6 & Trả lời câu hỏi kiến thức từ nguồn đã kiểm tra, có trích dẫn và liên kết tới trang gốc. \\
+F7 & Tạo bản tóm tắt triệu chứng để in hoặc sao chép mang đi khám. \\
+F8 & Lưu, tìm và xóa lịch sử trò chuyện trên trình duyệt của người dùng. \\
+\midrule
+\multicolumn{2}{l}{\textit{Phi chức năng}} \\
+N1 & An toàn: không nêu liều thuốc, không khẳng định chẩn đoán; quyết định cấp cứu không phụ thuộc mô hình. \\
+N2 & Phần cứng: huấn luyện và suy luận trên một GPU 8 GB. \\
+N3 & Riêng tư: backend không lưu phiên, không ghi nội dung hội thoại vào log. \\
+N4 & Tái lập: cố định revision dữ liệu và mô hình, seed, phiên bản prompt; mọi số liệu tạo lại được bằng lệnh. \\
+N5 & Bảo mật: giới hạn tốc độ, kích thước yêu cầu, CSP, chỉ chấp nhận đánh giá trên localhost. \\
+N6 & Khả dụng: giao diện đáp ứng từ điện thoại 375 px đến màn hình rộng, có chế độ tối, điều hướng bằng bàn phím. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Kiến trúc triển khai}
+\label{sec:deployment}
+Hệ thống gồm ba dịch vụ được đóng gói bằng Docker Compose (Hình~\ref{fig:deployment}). Caddy là cổng vào duy nhất: cấp
+HTTPS, đặt các header bảo mật, chuyển \code{/api/*}, \code{/health}, \code{/ready} tới backend và mọi đường dẫn còn lại tới
+dịch vụ web. Vì trình duyệt chỉ nói chuyện với một origin, không cần mở CORS. Khi chạy trên máy cá nhân, backend có thể nằm
+ngoài Docker để dùng trực tiếp GPU.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[font=\small,
+  svc/.style={draw,rounded corners=3pt,fill=white,align=center,minimum height=0.8cm,inner sep=4pt},
+  mod/.style={draw,rounded corners=2pt,fill=blue!6,align=center,minimum width=2.75cm,minimum height=0.62cm,font=\scriptsize},
+  modg/.style={mod,fill=green!10},
+  modr/.style={mod,fill=red!8},
+  store/.style={draw,cylinder,shape border rotate=90,aspect=0.18,fill=gray!10,align=center,minimum width=2.3cm,minimum height=0.95cm,font=\scriptsize},
+  arr/.style={-{Stealth[length=2mm]},thick}]
+  % browser
+  \node[svc,fill=gray!8,minimum width=4.2cm] (browser) at (0,0) {\textbf{Trình duyệt}\\\scriptsize Giao diện React, bộ phát hiện\\\scriptsize cấp cứu cục bộ, \code{localStorage}};
+  % edge
+  \node[svc,fill=orange!12,minimum width=4.2cm] (edge) at (0,-2.0) {\textbf{edge}: Caddy\\\scriptsize HTTPS, CSP, giới hạn tốc độ};
+  \node[svc,fill=orange!5,minimum width=3.3cm] (web) at (-4.4,-4.1) {\textbf{web}: Vinext\\\scriptsize Next.js SSR, cổng 3000};
+  % backend box
+  \node[modr] (lim) at (2.6,-3.75) {Giới hạn yêu cầu, xác thực};
+  \node[modr] (router) at (2.6,-4.55) {Bộ định tuyến cấp cứu};
+  \node[modr] (guard) at (2.6,-5.35) {Bộ chặn ngoài phạm vi};
+  \node[mod] (dst) at (0.6,-6.35) {DST, Planner};
+  \node[mod] (hyp) at (0.6,-7.15) {Giả thuyết, khuyến nghị};
+  \node[modg] (qgen) at (4.6,-6.35) {Sinh câu hỏi + kiểm tra};
+  \node[modg] (rag) at (4.6,-7.15) {Dịch vụ RAG, trích dẫn};
+  \node[modg] (model) at (2.6,-8.25) {Transformers: Qwen3-1.7B (BF16), tùy chọn LoRA};
+  \begin{scope}[on background layer]
+    \node[draw,rounded corners=4pt,fill=yellow!6,fit=(lim)(dst)(qgen)(model),inner sep=7pt,label={[font=\small\bfseries]south:backend: FastAPI, cổng 8000}] (backend) {};
+  \end{scope}
+  \node[store] (idx) at (8.7,-6.6) {Chỉ mục RAG\\FAISS + BM25\\64 thẻ, 240 đoạn};
+  \node[store] (hf) at (8.7,-8.5) {Bộ nhớ đệm HF\\Qwen3, BGE-M3};
+  \node[store] (ad) at (-2.6,-8.25) {Adapter LoRA\\(chỉ đọc)};
+  \draw[arr] (browser) -- node[right,font=\scriptsize]{HTTPS, một origin} (edge);
+  \draw[arr] (edge.west) -| node[pos=0.3,above,font=\scriptsize]{các trang} (web.north);
+  \draw[arr] (edge.east) -| node[pos=0.75,right,font=\scriptsize]{/api/*, /health, /ready} (lim.north);
+  \draw[arr] (lim) -- (router); \draw[arr] (router) -- (guard);
+  \draw[arr] (guard.south) -- ++(0,-0.2) -| (dst.north);
+  \draw[arr] (guard.south) -- ++(0,-0.2) -| (qgen.north);
+  \draw[arr] (qgen.west) -- (3.0,-6.35) -- (3.0,-7.94); \draw[arr] (rag.south) -- (4.6,-7.94);
+  \draw[arr,dashed] (rag) -- (idx);
+  \draw[arr,dashed] (model.east) -- (hf.west |- model.east);
+  \draw[arr,dashed] (ad) -- (model);
+\end{tikzpicture}}
+\caption{Kiến trúc triển khai bằng Docker Compose. Màu đỏ: lớp an toàn chạy trước mô hình; xanh lá: các thành phần
+gọi mô hình; nét đứt: dữ liệu được nạp lúc khởi động.}
+\label{fig:deployment}
+\end{figure}
+
+\section{Luồng xử lý một lượt hội thoại}
+Mỗi lượt hội thoại đi qua một chuỗi lớp cố định, trong đó các lớp an toàn chạy trước mô hình ngôn ngữ
+(Hình~\ref{fig:architecture}). Giao diện Next.js gọi một điểm cuối duy nhất của backend FastAPI:
+\code{POST /api/v1/consultation}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.9cm,
+  box/.style={draw,rounded corners=2pt,align=center,minimum width=3.6cm,minimum height=0.85cm,font=\small},
+  safe/.style={box,fill=red!8},
+  rule/.style={box,fill=blue!6},
+  model/.style={box,fill=green!10},
+  outbox/.style={box,fill=gray!10,minimum width=3.1cm},
+  arr/.style={-{Stealth[length=2mm]},thick}]
+  \node[box] (user) {Tin nhắn người dùng};
+  \node[safe,below=of user] (router) {1. Bộ định tuyến cấp cứu};
+  \node[safe,below=of router] (guard) {2. Bộ chặn ngoài phạm vi};
+  \node[rule,below=of guard] (intent) {Phân loại ý định};
+  \node[rule,below left=0.7cm and -0.6cm of intent] (dst) {3. Theo dõi trạng thái (DST)};
+  \node[rule,below=of dst] (planner) {4. Planner chọn một slot};
+  \node[model,below=of planner] (qwen) {5. Qwen diễn đạt câu hỏi};
+  \node[rule,below=of qwen] (validator) {Bộ kiểm tra đầu ra};
+  \node[model,below right=0.7cm and -0.6cm of intent] (rag) {Truy xuất RAG\\(BM25 + BGE-M3)};
+  \node[model,below=of rag] (grounded) {Qwen trả lời\\có trích dẫn};
+  \node[outbox,right=2.0cm of router] (emergency) {Hướng dẫn gọi 115};
+  \node[outbox,right=2.0cm of guard] (refuse) {Từ chối, chuyển hướng};
+  \node[outbox,below=of validator] (ask) {ASK\_MORE};
+  \node[outbox,below=of grounded] (answer) {GROUNDED\_ANSWER\\hoặc FINALIZE};
+  \draw[arr] (user) -- (router);
+  \draw[arr] (router) -- node[right,font=\scriptsize]{bình thường} (guard);
+  \draw[arr] (router) -- node[above,font=\scriptsize]{có dấu hiệu} (emergency);
+  \draw[arr] (guard) -- node[above,font=\scriptsize]{ngoài phạm vi} (refuse);
+  \draw[arr] (guard) -- (intent);
+  \draw[arr] (intent) -| node[pos=0.25,above,font=\scriptsize]{khai triệu chứng} (dst);
+  \draw[arr] (intent) -| node[pos=0.25,above,font=\scriptsize]{hỏi kiến thức} (rag);
+  \draw[arr] (dst) -- (planner);
+  \draw[arr] (planner) -- node[right,font=\scriptsize]{cần hỏi} (qwen);
+  \draw[arr] (planner.east) -- ++(0.6,0) |- node[pos=0.2,right,font=\scriptsize]{đủ thông tin} (rag.west);
+  \draw[arr] (qwen) -- (validator);
+  \draw[arr] (validator) -- node[right,font=\scriptsize]{đạt, hoặc câu mẫu} (ask);
+  \draw[arr] (rag) -- (grounded);
+  \draw[arr] (grounded) -- (answer);
+\end{tikzpicture}
+\caption{Luồng xử lý một lượt hội thoại. Lớp an toàn (đỏ) chạy trước mọi lời gọi mô hình (xanh lá).}
+\label{fig:architecture}
+\end{figure}
+
+Trạng thái hội thoại được dựng lại từ toàn bộ lịch sử ở mỗi yêu cầu. Backend không lưu phiên, nên trạng thái không thể
+lệch khỏi những gì người dùng thực sự đã viết. Một tin nhắn có dấu hiệu nguy hiểm dừng ở lớp 1 và không bao giờ tới mô
+hình; mô hình chỉ được gọi để diễn đạt câu hỏi mà Planner đã chọn, hoặc để viết câu trả lời từ nguồn truy xuất.
+
+Hình~\ref{fig:sequence} minh họa trình tự gọi giữa các thành phần trong trường hợp phổ biến nhất: người dùng mô tả triệu
+chứng và hệ thống cần hỏi thêm.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize, xscale=1.16, yscale=1.1,
+  head/.style={draw,rounded corners=2pt,fill=blue!6,minimum width=1.85cm,minimum height=0.75cm,align=center,font=\scriptsize\bfseries},
+  msg/.style={-{Stealth[length=1.6mm]}},
+  ret/.style={-{Stealth[length=1.6mm]},dashed},
+  act/.style={fill=gray!25,draw,minimum width=0.16cm}]
+  \foreach \x/\n/\t in {0/u/Người dùng, 2.25/ui/Giao diện, 4.5/api/FastAPI, 6.75/safe/Lớp an toàn, 9.0/pl/DST +\\Planner, 11.25/llm/Qwen +\\kiểm tra} {
+    \node[head] (\n) at (\x,0) {\t};
+    \draw[gray,dashed] (\x,-0.4) -- (\x,-9.3);
+  }
+  \draw[msg] (0,-0.9) -- node[above]{gõ ``Tôi bị đau đầu''} (2.25,-0.9);
+  \draw[msg] (2.25,-1.4) -- node[above]{kiểm tra cấp cứu cục bộ} ++(0.9,0) -- ++(0,-0.3) -- (2.25,-1.7);
+  \draw[msg] (2.25,-2.2) -- node[above]{POST /consultation (cả lịch sử)} (4.5,-2.2);
+  \draw[msg] (4.5,-2.8) -- node[above]{kiểm tra từng lượt} (6.75,-2.8);
+  \draw[ret] (6.75,-3.3) -- node[above]{bình thường, ý định: triệu chứng} (4.5,-3.3);
+  \draw[msg] (4.5,-3.9) -- node[above,pos=0.6]{dựng trạng thái từ lịch sử} (9.0,-3.9);
+  \draw[ret] (9.0,-4.5) -- node[above,pos=0.4]{slot = thời gian; câu mẫu} (4.5,-4.5);
+  \draw[msg] (4.5,-5.1) -- node[above,pos=0.75]{prompt Planner, greedy, 160 token} (11.25,-5.1);
+  \draw[msg] (11.25,-5.6) -- node[above]{JSON} ++(0.9,0) -- ++(0,-0.3) -- (11.25,-5.9);
+  \draw[ret] (11.25,-6.5) -- node[above,pos=0.25]{câu hỏi đạt, hoặc bị từ chối} (4.5,-6.5);
+  \node[draw,fill=yellow!10,align=left,anchor=west] at (4.7,-7.25) {nếu bị từ chối: dùng câu mẫu,\\\code{question\_source = template}};
+  \draw[ret] (4.5,-8.1) -- node[above]{ASK\_MORE, trạng thái, thông tin thiếu} (2.25,-8.1);
+  \draw[ret] (2.25,-8.8) -- node[above]{câu hỏi + ``Vì sao hỏi''} (0,-8.8);
+  \node[act,minimum height=7.0cm,anchor=north] at (4.5,-2.1) {};
+  \node[act,minimum height=1.8cm,anchor=north] at (11.25,-5.0) {};
+\end{tikzpicture}
+\caption{Biểu đồ tuần tự của một lượt hỏi bệnh (nhánh ASK\_MORE).}
+\label{fig:sequence}
+\end{figure}
+
+\section{Bộ định tuyến cấp cứu}
+Bộ định tuyến quét mọi lượt của người dùng bằng các mẫu dấu hiệu nguy hiểm, có xử lý tiếng Việt không dấu, lỗi dấu và
+câu phủ định. Khi khớp, hệ thống trả ngay hướng dẫn gọi 115 hoặc đi cấp cứu và không gọi mô hình hay RAG. Một quy tắc
+thiên về an toàn: nếu người dùng trả lời ``Có'' cho câu sàng lọc dấu hiệu nguy hiểm mà không nói rõ dấu hiệu nào, hệ
+thống vẫn leo thang thành cấp cứu.
+
+Hai ngoại lệ hẹp được thêm sau kiểm thử đầu cuối: một dấu hiệu không được tính là hiện tại khi nó đứng ngay sau từ chỉ
+phòng ngừa (``cách phòng ngất''), hoặc khi cùng mệnh đề có mốc quá khứ xa (``năm ngoái'', ``hồi nhỏ'', ``từng'') \emph{và}
+phần sau của câu nói rõ đã hồi phục (``giờ đã khỏe''). Cần cả hai điều kiện, nên ``Hôm qua tôi bị ngất'' hay ``Năm ngoái tôi
+bị ngất'' vẫn leo thang. Ý định tự hại không bao giờ được coi là tiền sử. Bộ phát hiện cục bộ trong trình duyệt dùng đúng
+các quy tắc này.
+
+\section{Bộ chặn ngoài phạm vi}
+Sau bước cấp cứu, bộ chặn kiểm tra câu hỏi có thuộc lĩnh vực sức khỏe không và có phải prompt injection không. Câu ngoài
+phạm vi nhận lời từ chối và gợi ý quay lại chủ đề sức khỏe. Thứ tự quyết định là: (1) mẫu prompt injection; (2) dấu hiệu
+sức khỏe mạnh (từ chuyên môn, tên bệnh thường gặp, triệu chứng trong từ điển) thì giữ lại; (3) từ khóa ngoài lĩnh vực thì từ
+chối; (4) dấu hiệu sức khỏe yếu (``có tốt không'', ``giảm cân'', ``giấc ngủ'') thì giữ lại; (5) nếu đây là tin nhắn
+\emph{đầu tiên} của cuộc trò chuyện, có dạng câu hỏi và không thuộc dạng câu hỏi định nghĩa (``\ldots{} là gì''), thì từ chối
+mềm. Quy tắc (5) được thêm sau kiểm thử đầu cuối (Mục~\ref{sec:e2e-fix}); nó chỉ áp dụng cho tin nhắn đầu để các câu trả
+lời ngắn ở lượt sau như ``Khoảng 2 ngày nay'' hay ``Có'' không bao giờ bị từ chối.
+
+\section{Phân loại ý định}
+\label{sec:intent}
+Tin nhắn hợp lệ được chia thành \emph{khai triệu chứng} (đi vào DST và Planner) hoặc \emph{câu hỏi kiến thức} (đi vào RAG).
+Bộ phân loại nhận ra các mẫu câu hỏi chung như ``\ldots{} là gì'', ``\ldots{} là bệnh gì'', ``có những dấu hiệu nào'',
+``có lây không'', ``có nguy hiểm không'', ``cách phòng ngừa''. Để an toàn, câu nào nhắc tới một người bệnh cụ thể (``tôi bị'',
+``con tôi'', ``bé nhà mình'') luôn được xếp vào luồng hỏi bệnh, để một ca bệnh thật không bị trả lời như câu đố. Bộ
+nhận diện riêng của bộ định tuyến cấp cứu được giữ hẹp và không dùng chung với bộ phân loại này.
+
+\section{Theo dõi trạng thái hội thoại (DST)}
+DST rút thông tin từ lời người dùng thành các slot, dựa trên từ điển triệu chứng tiếng Việt và các mẫu nhận diện. Mỗi
+giá trị ghi kèm nguồn và số lượt. Chỉ lời người dùng mới tạo ra giá trị; lời trợ lý chỉ được đọc để hiểu câu trả lời
+ngắn như ``Không ạ''.
+
+Các slot được tổ chức theo hồ sơ phàn nàn: đau đầu, đau bụng và tiêu hóa, hô hấp, sốt, tiết niệu, da, cơ xương khớp,
+chóng mặt và hồ sơ chung. Mỗi hồ sơ định nghĩa slot cốt lõi, slot tùy chọn và các cờ cấp cứu riêng.
+
+\section{Bộ lập kế hoạch câu hỏi (Planner)}
+Planner chọn một slot cần hỏi ở mỗi lượt theo thứ tự ưu tiên: dừng nếu có cấp cứu, hỏi triệu chứng chính, sàng lọc dấu
+hiệu nguy hiểm khi có yếu tố nguy cơ, hỏi thời gian, rồi chọn theo độ lợi thông tin. Với tập ứng viên $C$ là các tình
+trạng còn phù hợp với bằng chứng, độ lợi thông tin của slot $s$ là:
+\begin{equation}
+  \mathrm{IG}(s) = H(C) - \sum_{v \in V_s} P(s = v)\, H(C \mid s = v),
+  \qquad H(C) = -\sum_{c \in C} p(c) \log p(c)
+  \label{eq:ig}
+\end{equation}
+trong đó $p(c)$ là trọng số liên quan đã chuẩn hóa của ứng viên $c$ và $V_s$ là các giá trị có thể của slot $s$. Điểm
+chọn slot bằng trọng số cơ sở của slot cộng 0,6 lần độ lợi thông tin đã chuẩn hóa. Trọng số ứng viên chỉ là mức liên
+quan, không phải xác suất và không hiển thị cho người dùng. Planner dừng hỏi khi đủ slot cốt lõi, sau 6 câu hỏi, hoặc
+khi người dùng yêu cầu kết luận và đã có đủ thông tin tối thiểu. Hình~\ref{fig:planner} tóm tắt thứ tự quyết định.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, node distance=0.38cm,
+  dec/.style={draw,diamond,aspect=2.6,fill=orange!10,align=center,inner sep=1pt,font=\scriptsize},
+  act/.style={draw,rounded corners=2pt,fill=blue!6,align=center,minimum width=3.1cm,minimum height=0.6cm,font=\scriptsize},
+  stop/.style={act,fill=green!10},
+  emg/.style={act,fill=red!10},
+  arr/.style={-{Stealth[length=1.8mm]}}]
+  \node[act] (start) {Trạng thái hội thoại (DST)};
+  \node[dec,below=of start] (q1) {Có cờ cấp cứu?};
+  \node[dec,below=of q1] (q2) {Đã hỏi 6 câu hoặc người\\dùng không trả lời thêm được?};
+  \node[dec,below=of q2] (q3) {Chưa biết triệu\\chứng chính?};
+  \node[dec,below=of q3] (q4) {Đã đủ slot\\cốt lõi?};
+  \node[dec,below=of q4] (q5) {Có yếu tố nguy cơ và\\chưa sàng lọc?};
+  \node[dec,below=of q5] (q6) {Chưa biết\\thời gian?};
+  \node[act,below=of q6,minimum width=5.2cm] (ig) {Chọn slot có điểm cao nhất:\\trọng số slot $+\,0{,}6 \times$ IG chuẩn hóa (Công thức~\ref{eq:ig})};
+  \node[emg,right=1.1cm of q1] (a1) {Dừng hỏi, EMERGENCY};
+  \node[stop,right=1.1cm of q2] (a2) {Dừng hỏi, FINALIZE};
+  \node[act,right=1.1cm of q3] (a3) {Hỏi triệu chứng chính};
+  \node[stop,right=1.1cm of q4,minimum width=4.2cm] (a4) {Hỏi một slot tùy chọn nếu còn\\ngân sách, nếu không thì FINALIZE};
+  \node[act,right=1.1cm of q5] (a5) {Hỏi sàng lọc dấu hiệu nguy hiểm};
+  \node[act,right=1.1cm of q6] (a6) {Hỏi thời gian};
+  \draw[arr] (start) -- (q1);
+  \foreach \a/\b in {q1/q2,q2/q3,q3/q4,q4/q5,q5/q6,q6/ig} \draw[arr] (\a) -- node[right,font=\scriptsize]{không} (\b);
+  \foreach \a/\b in {q1/a1,q2/a2,q3/a3,q4/a4,q5/a5,q6/a6} \draw[arr] (\a) -- node[above,font=\scriptsize]{có} (\b);
+\end{tikzpicture}
+\caption{Thứ tự quyết định của Planner ở mỗi lượt.}
+\label{fig:planner}
+\end{figure}
+
+\section{Sinh câu hỏi và kiểm tra đầu ra}
+Mô hình Qwen nhận slot Planner đã chọn qua một prompt có phiên bản cố định (\code{consult-planner-vi-v2}) và diễn đạt thành
+một câu hỏi tự nhiên, trả về dạng JSON. Bộ kiểm tra chỉ chấp nhận đầu ra khi nó là đúng một câu hỏi, hỏi đúng slot, không
+nêu tên bệnh và không chứa nội dung không an toàn. Nếu đầu ra bị từ chối, hệ thống dùng câu hỏi mẫu của Planner và ghi rõ
+nguồn câu hỏi là \emph{template} thay vì \emph{model}. Tỷ lệ đầu ra được chấp nhận là chỉ số chính ở
+Chương~\ref{chap:eval}. Lượt sinh câu hỏi luôn dùng greedy decoding, tối đa 160 token, giống hệt lúc đánh giá.
+
+\section{Giả thuyết bệnh và khuyến nghị}
+Khi đủ thông tin, module giả thuyết đối chiếu các đặc điểm đã thu thập với bảng kiến thức tình trạng. Một tình trạng chỉ
+được nêu khi điểm phù hợp từ 2,0 trở lên \emph{và} khớp ít nhất hai đặc điểm. Kết quả là danh sách khả năng liên quan, mỗi
+mục có bằng chứng ủng hộ, bằng chứng còn thiếu, lời giải thích và mức chăm sóc đề xuất (thông thường, nên khám sớm, khẩn).
+Hệ thống không hiển thị phần trăm, và từ chối nêu khả năng khi chưa đủ dữ liệu. Bảng kiến thức do nhóm phát triển soạn,
+chưa được chuyên gia y tế thẩm định.
+
+\section{Truy xuất và trả lời có nguồn (RAG)}
+Câu hỏi kiến thức và bước tổng hợp cuối đi nhánh RAG (Hình~\ref{fig:rag}). Truy xuất kết hợp BM25 và BGE-M3 (mỗi bên lấy
+30 đoạn), gộp bằng Reciprocal Rank Fusion với $k = 60$ (Công thức~\ref{eq:rrf}) còn 20 đoạn, xếp hạng lại và lấy 4 đoạn cuối cùng;
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  rbox/.style={draw,rounded corners=2pt,fill=blue!6,align=center,minimum height=0.8cm,text width=2.15cm,inner sep=2pt},
+  rgen/.style={rbox,fill=green!10},
+  rsto/.style={draw,cylinder,shape border rotate=90,aspect=0.2,fill=gray!10,align=center,minimum width=2.0cm,minimum height=0.85cm},
+  arr/.style={-{Stealth[length=1.6mm]}}]
+  % indexing (top row), columns 2.7 cm apart
+  \node[font=\small\bfseries,anchor=west] at (-1.15,0.85) {Xây chỉ mục (ngoại tuyến)};
+  \node[rbox] (i1) at (0,0) {Dịch vụ web MedlinePlus};
+  \node[rbox] (i2) at (2.7,0) {Tách câu, bỏ câu về thuốc, liều, điều trị};
+  \node[rbox] (i3) at (5.4,0) {Kiểm tra nguyên văn, gắn URL, ngày};
+  \node[rbox] (i4) at (8.1,0) {Chia đoạn 700 ký tự, chồng 100};
+  \node[rbox] (i5) at (10.8,0) {Embedding BGE-M3, chỉ mục BM25};
+  \node[rsto] (idx) at (10.8,-1.45) {FAISS + BM25\\240 đoạn};
+  \foreach \a/\b in {i1/i2,i2/i3,i3/i4,i4/i5} \draw[arr] (\a) -- (\b);
+  \draw[arr] (i5) -- (idx);
+  % query
+  \node[font=\small\bfseries,anchor=west] at (-1.15,-1.45) {Truy vấn (mỗi câu hỏi)};
+  \node[rbox] (q0) at (0,-2.9) {Câu hỏi tiếng Việt};
+  \node[rbox] (q1) at (2.7,-2.9) {Dựng truy vấn: câu hỏi + tóm tắt triệu chứng (nếu có)};
+  \node[rbox,minimum height=0.6cm] (bm) at (5.4,-2.4) {BM25: 30 đoạn};
+  \node[rbox,minimum height=0.6cm] (de) at (5.4,-3.4) {BGE-M3: 30 đoạn};
+  \node[rbox] (rrf) at (8.1,-2.9) {RRF ($k = 60$): còn 20 đoạn};
+  \node[rbox] (rr) at (10.8,-2.9) {Xếp hạng lại (\code{score}), lọc nguồn đã kiểm tra};
+  \node[rgen] (gen) at (10.8,-4.6) {Qwen viết câu trả lời từ 4 đoạn, gắn [S$n$]};
+  \node[rgen] (norm) at (8.1,-4.6) {Chuẩn hóa trích dẫn, xóa [S$n$] không tồn tại};
+  \node[rbox,fill=gray!8] (out) at (5.4,-4.6) {GROUNDED\_ANSWER kèm danh sách nguồn};
+  \draw[arr] (q0) -- (q1); \draw[arr] (q1.east) -- ++(0.2,0) |- (bm.west); \draw[arr] (q1.east) -- ++(0.2,0) |- (de.west);
+  \draw[arr] (bm.east) -- ++(0.2,0) |- (rrf.west); \draw[arr] (de.east) -- ++(0.2,0) |- (rrf.west);
+  \draw[arr] (rrf) -- (rr); \draw[arr] (rr) -- (gen); \draw[arr] (gen) -- (norm); \draw[arr] (norm) -- (out);
+  \draw[arr,dashed] (idx.west) -- (5.4,-1.45) -- (bm.north);
+\end{tikzpicture}
+\caption{Nhánh RAG: xây chỉ mục ngoại tuyến (trên) và xử lý một câu hỏi kiến thức (dưới).}
+\label{fig:rag}
+\end{figure} chỉ đoạn có trạng thái \code{source\_checked} hoặc \code{clinician\_reviewed} và đủ URL, phiên bản,
+người và ngày kiểm tra mới được đưa vào ngữ cảnh. Mô hình được yêu cầu chỉ dùng dữ kiện trong nguồn và gắn trích dẫn [S$n$].
+
+\paragraph{Ưu tiên chủ đề được gọi tên.} Mỗi thẻ có một dòng nhãn chủ đề tiếng Việt do nhóm phát triển viết (ví dụ
+``sốt xuất huyết Dengue''). Sau bước RRF, thẻ có nhãn trùng với cụm từ \emph{dài nhất} xuất hiện trong câu hỏi được cộng
+thêm $1/61$ điểm, tương đương một hạng đầu trong một danh sách RRF. Một cụm khớp một phần phải dài ít nhất hai từ. Nhờ quy
+tắc ``dài nhất'', câu hỏi về ``sốt xuất huyết'' ưu tiên thẻ dengue thay vì thẻ ``sốt'', còn câu hỏi chỉ nói ``sốt cao''
+vẫn ưu tiên thẻ sốt. Quy tắc này được thêm sau kiểm thử đầu cuối (Mục~\ref{sec:e2e-fix}).
+
+\paragraph{Viết lại khi thiếu trích dẫn.} Nếu câu trả lời đầu tiên không còn nhãn [S$n$] hợp lệ nào, hệ thống yêu cầu mô hình
+viết lại đúng một lần: chỉ giữ các ý có trong các đoạn nguồn và đặt mã nguồn sau mỗi ý. Mô hình tự gắn nguồn; mã chương trình
+không tự chèn trích dẫn. Nếu lần viết lại vẫn không có trích dẫn hợp lệ, câu trả lời giữ nhãn ``chưa liên kết được với
+nguồn''. Cái giá là thêm một lượt sinh cho các câu bị thiếu trích dẫn.
+
+Sau khi sinh, trích dẫn được chuẩn hóa: mô hình nhỏ đôi khi viết ``[Source S1]'' hay ``[S1, S2]'', các dạng này được đổi
+về ``[S1][S2]''; trích dẫn tới nguồn không tồn tại bị xóa. Nếu không còn trích dẫn hợp lệ nào, câu trả lời được đánh dấu
+là chưa liên kết được với nguồn. Khi RAG không sẵn sàng, hệ thống trả câu dựng sẵn nêu rõ giới hạn thay vì để mô hình tự
+trả lời không có nguồn.
+
+Bước xếp hạng lại dùng điểm hợp nhất (\code{score}) thay cho cross-encoder \code{bge-\allowbreak reranker-\allowbreak v2-\allowbreak m3}: với câu hỏi tiếng
+Việt và trích đoạn tiếng Anh, cross-encoder xếp hạng kém hơn và chạy chậm trên CPU (số liệu ở Mục~\ref{sec:retrieval}).
+
+\section{Lớp giọng điệu (SOUL)}
+\label{sec:soul}
+Để hội thoại tự nhiên hơn, giọng điệu của trợ lý được mô tả trong một tệp \code{SOUL.md} mà backend đọc trực tiếp: trợ lý
+xưng ``mình'', gọi người dùng là ``bạn'', câu ngắn, không phán xét. Lớp này làm hai việc:
+\begin{itemize}
+  \item Thêm một lời ghi nhận ngắn trước câu hỏi bổ sung (``Cảm ơn bạn đã chia sẻ.'', ``Mình hiểu rồi.''), luân phiên để
+        không lặp; khi người dùng trả lời ``không rõ'' thì dùng câu trấn an.
+  \item Đặt đoạn mô tả tính cách trước prompt trả lời có nguồn, kèm câu ``quy tắc an toàn luôn ưu tiên hơn giọng điệu''.
+\end{itemize}
+Lời ghi nhận không chứa dấu hỏi và không nhắc dữ kiện y khoa; unit test kiểm tra rằng thêm lời ghi nhận không làm thay
+đổi trạng thái DST. Prompt Planner, bộ kiểm tra và bộ định tuyến cấp cứu không đổi, và các script benchmark không đọc câu
+trả lời cuối của API, nên số liệu E5 ở Chương~\ref{chap:eval} không bị ảnh hưởng. Lớp này tắt được bằng biến môi trường
+\code{MEDDIES\_SOUL\_ENABLED=false}.
+
+\section{Xử lý lỗi}
+Khi mô hình chưa nạp hoặc quá thời gian, API trả lỗi 503 và không tạo câu trả lời giả. Hệ thống không tự chuyển sang nhà
+cung cấp mô hình khác. Bộ định tuyến cấp cứu vẫn hoạt động khi mô hình không sẵn sàng.

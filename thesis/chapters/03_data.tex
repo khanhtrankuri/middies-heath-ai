@@ -1,0 +1,147 @@
+\chapter{Dữ liệu}
+\label{chap:data}
+
+\section{Nguồn dữ liệu hội thoại}
+Dữ liệu là bộ Meddies/meddies-consultant~\cite{meddies}, cấu hình \code{vietnamese}, gồm \num{58064} hội thoại giữa
+bệnh nhân và bác sĩ. Revision được cố định ở \code{05428709a757\ldots} để mọi thí nghiệm dùng cùng một bản. Giấy phép
+CC BY-NC 4.0, chỉ dùng phi thương mại.
+
+Dữ liệu là \emph{synthetic}: cả bệnh nhân và bác sĩ đều do mô hình ngôn ngữ mô phỏng. Vì vậy đồ án không coi lời bác sĩ
+là đúng chuyên môn, và không coi nhãn \code{target\_disease} là chẩn đoán đã xác minh.
+
+\section{Đặc điểm quan sát được}
+\begin{itemize}
+  \item Có \num{1236} bệnh khác nhau, mỗi bệnh khoảng 47 hội thoại có kịch bản rất giống nhau.
+  \item 31\% hội thoại (\num{16067} trong \num{51320}) bị đảo vai: lời bác sĩ nằm trong lượt của bệnh nhân.
+  \item \num{2539} hội thoại có liều thuốc cụ thể trong lời bác sĩ.
+  \item 830 hội thoại có dấu hiệu cấp cứu mà bác sĩ mô phỏng không khuyên đi cấp cứu.
+  \item \num{2547} hội thoại còn thẻ suy luận \code{<think>} không đóng.
+\end{itemize}
+
+\section{Pipeline làm sạch}
+Pipeline (\code{prepare\_dialogue.py}, phiên bản \code{dialogue-clean-v1}) chạy theo thứ tự sau
+(Hình~\ref{fig:data-pipeline}):
+\begin{enumerate}
+  \item Chuẩn hóa vai và nội dung, bỏ khối suy luận \code{<think>}.
+  \item Kiểm tra cấu trúc: không rỗng, không hai lượt cùng vai liên tiếp, có ít nhất hai lượt mỗi vai, lời bệnh nhân
+        là tiếng Việt.
+  \item Mức \emph{standard}: loại lời bác sĩ có liều thuốc, chẩn đoán chắc chắn, hoặc không leo thang cấp cứu.
+  \item Loại trùng lặp chính xác (SHA-256) và gần trùng lặp (MinHash, ngưỡng Jaccard 0,7).
+  \item Mức \emph{strict}: loại thêm đảo vai, ghi chú lập kế hoạch bị lộ, trộn tiếng Anh, câu meta của mô phỏng, và hội
+        thoại nêu bệnh sớm.
+  \item Chia 80/10/10 theo nhóm bệnh, seed 42.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small, node distance=0.42cm,
+  stp/.style={draw,rounded corners=2pt,fill=blue!6,text width=7.4cm,minimum height=0.72cm,align=center},
+  outn/.style={draw,rounded corners=2pt,fill=green!10,minimum width=3.6cm,minimum height=0.72cm,align=center},
+  drop/.style={font=\scriptsize,text=red!70!black,align=left},
+  arr/.style={-{Stealth[length=2mm]},thick}]
+  \node[stp,fill=gray!12] (raw) {Meddies/meddies-consultant, revision cố định (\num{58064} hội thoại)};
+  \node[stp,below=of raw] (norm) {1. Chuẩn hóa vai, bỏ khối \code{<think>}};
+  \node[stp,below=of norm] (struct) {2. Kiểm tra cấu trúc và ngôn ngữ};
+  \node[stp,below=of struct] (std) {3. Lọc an toàn mức standard: liều thuốc, chẩn đoán chắc chắn, không leo thang};
+  \node[stp,below=of std] (dedup) {4. Loại trùng lặp: SHA-256 và MinHash (Jaccard $\ge 0{,}7$)};
+  \node[stp,below=of dedup] (strict) {5. Lọc mức strict: đảo vai, lộ kế hoạch, trộn tiếng Anh, nêu bệnh sớm};
+  \node[stp,below=of strict] (split) {6. Chia 80/10/10 theo nhóm bệnh (seed 42)};
+  \node[outn,below left=0.55cm and -2.6cm of split] (e2) {Standard: \num{51320}\\(dữ liệu E2)};
+  \node[outn,below right=0.55cm and -2.6cm of split] (e3) {Strict: \num{33237}\\(dữ liệu E3)};
+  \foreach \a/\b in {raw/norm,norm/struct,struct/std,std/dedup,dedup/strict,strict/split} \draw[arr] (\a) -- (\b);
+  \draw[arr] (split.south) -- ++(0,-0.2) -| (e2.north);
+  \draw[arr] (split.south) -- ++(0,-0.2) -| (e3.north);
+  \node[drop,right=0.25cm of std] {$-$\num{2539} liều thuốc\\$-$830 không leo thang};
+  \node[drop,right=0.25cm of norm] {$-$\num{2547} \code{<think>} không đóng};
+\end{tikzpicture}
+\caption{Pipeline làm sạch dữ liệu \code{dialogue-clean-v1}. Bản standard bỏ qua bước 5; cả hai bản đều được chia
+theo nhóm bệnh ở bước 6.}
+\label{fig:data-pipeline}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Số hội thoại sau làm sạch}
+\label{tab:cleaning}
+\begin{tabularx}{\textwidth}{Lrrrr}
+\toprule
+Mức & Giữ lại & Train & Validation & Test \\
+\midrule
+Đầu vào & \num{58064} & & & \\
+Standard (dùng cho E2) & \num{51320} & \num{41067} & \num{5151} & \num{5102} \\
+Strict (dùng cho E3; validation và test dùng chung) & \num{33237} & \num{26561} & \num{3353} & \num{3323} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Ba lý do loại nhiều nhất ở mức standard là thẻ suy luận không đóng (\num{2547}), liều thuốc (\num{2539}) và không leo
+thang cấp cứu (830).
+
+\section{Kiểm soát rò rỉ}
+Chia theo nhóm bệnh nghĩa là tập test chỉ chứa các bệnh mô hình chưa gặp khi huấn luyện. Cách chia này nghiêm ngặt hơn
+chia ngẫu nhiên, vì các hội thoại cùng bệnh rất giống nhau.
+
+\begin{table}[htbp]
+\centering
+\caption{Các kiểm tra rò rỉ dữ liệu}
+\label{tab:leakage}
+\begin{tabularx}{\textwidth}{Ll}
+\toprule
+Kiểm tra & Kết quả \\
+\midrule
+Nhóm bệnh trùng giữa train, validation, test & 0 / 0 / 0 \\
+Cặp gần trùng lặp (Jaccard từ 0,7) & 0 \\
+Nhãn bệnh xuất hiện trong đầu vào của mô hình & Không (có unit test) \\
+Dùng tập test để chọn prompt hay siêu tham số & Không \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Bộ lọc đảo vai được kiểm tra thủ công trên 25 mẫu: 21 mẫu đúng (precision khoảng 84\%). Recall chưa đo.
+
+\section{Dữ liệu cho Planner (planner-sft-v2)}
+\label{sec:planner-data}
+Các thí nghiệm E5C và E5D dùng tập dẫn xuất (E5C dùng bản v1 nhỏ hơn với 234 mẫu train; E5D dùng bản v2), trong đó mỗi
+mẫu là một lượt: Planner đã chọn slot cần hỏi, và đích huấn luyện là một câu hỏi của bác sĩ trong dữ liệu gốc hỏi đúng
+slot đó. Bộ lọc loại mọi mẫu không có câu hỏi, hỏi lệch slot, hỏi nhiều slot hoặc không an toàn.
+
+Từ \num{10000} hội thoại nguồn mỗi tập, bộ lọc giữ \num{1161} mẫu train và 338 mẫu validation. Tập train lệch mạnh về
+một slot: 696 mẫu hỏi về thời gian (60\%), 247 về triệu chứng chính, 103 về sàng lọc dấu hiệu nguy hiểm, còn lại dưới
+60 mẫu mỗi slot. Tập test không bao giờ được dùng làm đích huấn luyện.
+
+\section{Kho tri thức RAG}
+\label{sec:kb}
+Kho tri thức chỉ gồm các trích đoạn có nguồn rõ ràng và được phép dùng lại. Dữ liệu huấn luyện Meddies không được dùng
+làm nguồn dữ kiện. Kho được xây qua ba đợt (Bảng~\ref{tab:kb}).
+
+\begin{table}[htbp]
+\centering
+\caption{Các đợt xây dựng kho tri thức RAG}
+\label{tab:kb}
+\begin{tabularx}{\textwidth}{lrL}
+\toprule
+Đợt & Số thẻ & Nội dung \\
+\midrule
+31/10/2026 & 2 & Đột quỵ (MedlinePlus), đau đầu (NHS) \\
+14/11/2026 & 32 & Các nhóm triệu chứng của Planner: đau đầu, tiêu hóa, hô hấp, sốt, tiết niệu, da, cơ xương khớp, chóng mặt \\
+18/11/2026 & 30 & Bệnh thường gặp ở Việt Nam chưa có thẻ: sởi, thủy đậu, viêm gan B, lao, sốt rét, viêm phổi, tiêu chảy, COVID-19, tăng huyết áp, tiểu đường, nhồi máu cơ tim, zona, bệnh dại, quai bị và các chủ đề khác \\
+\midrule
+Tổng & 64 & 240 đoạn sau khi chia (700 ký tự, chồng lấn 100), embedding BGE-M3 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Đợt 18/11 được tạo bằng script tái lập được (\code{build\_medlineplus\_cards.py}) theo quy trình:
+\begin{enumerate}
+  \item Lấy tóm tắt chủ đề do Thư viện Y khoa Quốc gia Hoa Kỳ (NLM) biên soạn qua dịch vụ web chính thức của MedlinePlus,
+        khớp đúng URL trang chủ đề, ghi ngày cập nhật của trang.
+  \item Tách câu và mục liệt kê; loại mọi câu về điều trị, thuốc, xét nghiệm, chẩn đoán, vắc-xin và liều dùng. Giữ các
+        câu phòng ngừa chung không chứa hướng dẫn dùng thuốc.
+  \item Kiểm tra bằng máy rằng mọi câu được giữ là chuỗi con nguyên văn của bản tóm tắt gốc.
+  \item Thêm một nhãn chủ đề tiếng Việt ngắn do nhóm phát triển viết, đánh dấu rõ là không thuộc nguồn.
+\end{enumerate}
+Trạng thái \code{source\_checked} chỉ có nghĩa là URL và nguyên văn trích đoạn đã được kiểm tra. Nó không có nghĩa là bác
+sĩ đã duyệt hay nội dung đã được điều chỉnh theo hướng dẫn chuyên môn của Việt Nam. Các trích đoạn bằng tiếng Anh; mô
+hình trả lời bằng tiếng Việt. Ba chủ đề tay chân miệng, thương hàn và chảy máu cam không có trang chủ đề riêng trên
+MedlinePlus nên chưa được bổ sung.

@@ -1,0 +1,145 @@
+\chapter{Huấn luyện mô hình}
+\label{chap:training}
+
+\section{Môi trường}
+\begin{table}[htbp]
+\centering
+\caption{Môi trường huấn luyện và suy luận}
+\label{tab:env}
+\begin{tabularx}{\textwidth}{lL}
+\toprule
+Mục & Giá trị \\
+\midrule
+GPU & NVIDIA GeForce RTX 4060 Laptop, 8 GB \\
+Hệ điều hành, Python & Windows 11, Python 3.11.15 \\
+Thư viện & torch 2.13.0+cu130, transformers 4.57.6, peft 0.20.0, trl 0.29.1 \\
+Mô hình gốc & Qwen/Qwen3-1.7B, revision \code{70d244cc86cc\ldots}, độ chính xác BF16 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Cấu hình LoRA dùng chung}
+Mọi adapter dùng cùng cấu hình: $r = 16$, $\alpha = 32$, dropout 0,05, áp lên bảy loại phép chiếu (q, k, v, o, gate, up,
+down), tổng \num{17432576} tham số huấn luyện. Độ dài chuỗi tối đa \num{2048} token, batch hiệu dụng 16 (batch 1, tích lũy
+gradient 16), seed 42. Loss chỉ tính trên lượt của trợ lý; phần system và lời người dùng bị che.
+
+Bộ nhớ GPU đỉnh khi huấn luyện là 7,20 GB, sát giới hạn 8 GB. Đây là lý do batch thực bằng 1 và phải bật gradient
+checkpointing.
+
+\section{Các thí nghiệm}
+\begin{table}[htbp]
+\centering
+\caption{Danh sách thí nghiệm}
+\label{tab:experiments}
+\small
+\begin{tabularx}{\textwidth}{lLLL}
+\toprule
+Ký hiệu & Hệ thống & Dữ liệu huấn luyện & Quy mô \\
+\midrule
+E1 & Qwen3-1.7B gốc, tự hội thoại & Không & \\
+E2 & Qwen + LoRA, tự hội thoại & Hội thoại mức standard & Pilot 640 hội thoại, 1 epoch, 52 bước \\
+E3 & Qwen + LoRA, tự hội thoại & Hội thoại mức strict & Pilot 640 hội thoại, 1 epoch, 49 bước \\
+E4 & Chỉ Planner, câu hỏi mẫu & Không & \\
+E5A & Planner + Qwen gốc & Không & \\
+E5B & Planner + adapter E3 & Như E3 & \\
+E5C & Planner + LoRA cho Planner & planner-sft v1 & Pilot 99 mẫu, 1 epoch \\
+E5D pilot & Planner + LoRA cho Planner & planner-sft-v2 & 100 mẫu, 1 epoch \\
+E5D full & Planner + LoRA cho Planner & planner-sft-v2 & \num{1161} mẫu, 5 epoch, 365 bước \\
+E5D tuned & Như E5D full, giảm độ mạnh LoRA & Không huấn luyện thêm & Checkpoint 365, $\alpha = 16$ \\
+E5E & Planner + LoRA, dữ liệu chưng cất từ Qwen3-8B & planner-teacher-v1 & \emph{Đã xây pipeline, chưa chạy} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+E1 đến E3 trả lời câu hỏi: fine-tune trực tiếp trên hội thoại có dạy mô hình hỏi bệnh không? E4 đến E5D trả lời câu hỏi:
+khi Planner đã chọn slot, mô hình nào diễn đạt câu hỏi tốt nhất? Hình~\ref{fig:experiments} cho thấy quan hệ giữa các thí
+nghiệm.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=0.4cm and 0.5cm,
+  xp/.style={draw,rounded corners=2pt,fill=blue!6,align=center,text width=2.35cm,minimum height=0.9cm},
+  best/.style={xp,fill=green!15,very thick},
+  todo/.style={xp,fill=gray!8,dashed},
+  arr/.style={-{Stealth[length=1.6mm]}}]
+  \node[font=\small\bfseries,anchor=west] at (-1.2,1.05) {Câu hỏi 1: mô hình tự dẫn dắt};
+  \node[xp] (e1) at (0,0) {\textbf{E1}\\Qwen3-1.7B gốc};
+  \node[xp] (e2) at (2.9,0) {\textbf{E2} LoRA\\dữ liệu standard};
+  \node[xp] (e3) at (2.9,-1.4) {\textbf{E3} LoRA\\dữ liệu strict};
+  \node[font=\small\bfseries,anchor=west] at (5.4,1.05) {Câu hỏi 2: Planner chọn slot, mô hình diễn đạt};
+  \node[xp] (e4) at (6.6,0) {\textbf{E4}\\Planner + câu mẫu};
+  \node[best] (e5a) at (9.5,0) {\textbf{E5A}\\Planner + Qwen gốc};
+  \node[xp] (e5b) at (12.4,0) {\textbf{E5B}\\Planner + adapter E3};
+  \node[xp] (e5c) at (9.5,-1.4) {\textbf{E5C}\\LoRA Planner v1, 99 mẫu};
+  \node[xp] (e5d) at (9.5,-2.8) {\textbf{E5D} pilot / full\\planner-sft-v2};
+  \node[xp] (e5t) at (12.4,-2.8) {\textbf{E5D tuned}\\$\alpha = 16$};
+  \node[todo] (e5e) at (9.5,-4.2) {\textbf{E5E} chưng cất\\Qwen3-8B (chưa chạy)};
+  \draw[arr] (e1) -- (e2); \draw[arr] (e1) |- (e3);
+  \draw[arr] (e4) -- (e5a);
+  \draw[arr] (e5a) -- (e5b); \draw[arr] (e5a) -- (e5c); \draw[arr] (e5c) -- node[right]{dữ liệu lớn hơn} (e5d);
+  \draw[arr] (e5d) -- node[below]{giảm $\alpha$} (e5t); \draw[arr] (e5d) -- node[right]{đổi dữ liệu} (e5e);
+\end{tikzpicture}
+\caption{Bản đồ thí nghiệm. Khung đậm: cấu hình được khuyến nghị; nét đứt: đã xây pipeline nhưng chưa chạy.}
+\label{fig:experiments}
+\end{figure}
+
+\section{Pilot E2 và E3}
+Mỗi adapter huấn luyện trên 640 hội thoại, khoảng 2\% tập huấn luyện. Huấn luyện đầy đủ ước tính mất 28 đến 43 giờ mỗi
+epoch trên GPU này và chưa được chạy.
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả huấn luyện pilot E2 và E3}
+\label{tab:pilot}
+\begin{tabular}{lrrr}
+\toprule
+ & E1 (gốc) & E2 pilot & E3 pilot \\
+\midrule
+Validation loss cuối & 2,263 & 1,376 & 1,385 \\
+Thời gian huấn luyện & & 33,8 phút & 44,7 phút \\
+Token/giây & & 638 & 450 \\
+VRAM đỉnh & & 7,20 GB & 7,20 GB \\
+\bottomrule
+\end{tabular}
+\end{table}
+Validation loss đo trên cùng 80 hội thoại cho cả ba hệ thống.
+
+\section{E5D full}
+E5D full huấn luyện trên toàn bộ \num{1161} mẫu planner-sft-v2 với learning rate $2\times10^{-5}$, tối đa 5 epoch, đánh
+giá và lưu checkpoint mỗi epoch. Đồ án bổ sung cơ chế dừng sớm: dừng khi validation loss không giảm quá 0,001 trong 2 lần
+đánh giá liên tiếp, và nạp lại checkpoint tốt nhất khi kết thúc.
+
+Validation loss qua năm epoch là 1,068; 0,928; 0,887; 0,877 và 0,875. Dừng sớm không kích hoạt vì loss vẫn giảm, dù hai
+epoch cuối chỉ giảm rất ít. Quá trình mất \num{8809} giây (khoảng 2 giờ 27 phút), VRAM đỉnh 6,88 GB. Loss giảm đều nhưng,
+như Chương~\ref{chap:eval} cho thấy, chất lượng câu hỏi lại kém đi. Loss thấp hơn không thay thế được việc đánh giá hành vi.
+
+\section{Chọn checkpoint và độ mạnh LoRA (E5D tuned)}
+Sau khi E5D full cho kết quả kém, đồ án thử giảm độ mạnh adapter mà không huấn luyện lại. Quy trình chỉ dùng tập
+validation để chọn, rồi chạy đúng một lần trên tập test:
+\begin{enumerate}
+  \item Sàng lọc trên 28 mục validation: hai checkpoint (292 và 365) với bốn độ mạnh (0,25; 0,5; 0,75; 1,0).
+  \item Xác nhận hai ứng viên tốt nhất trên 96 mục validation.
+  \item Chạy cấu hình được chọn trên tập test đã đóng băng.
+\end{enumerate}
+Cấu hình được chọn là checkpoint 365 với độ mạnh 0,5 ($\alpha = 16$ thay vì 32). Ở bước sàng lọc, độ mạnh 1,0 chỉ đạt
+0,536 trong khi độ mạnh 0,5 đạt 0,893.
+
+\section{E5E: chưng cất từ Qwen3-8B (đã xây pipeline, chưa chạy)}
+\label{sec:e5e}
+Phân tích lỗi E5D (Mục~\ref{sec:e5d-errors}) cho thấy nguyên nhân chính nằm ở dữ liệu: chỉ \num{1161} mẫu, 60\% là slot
+thời gian. E5E thay đổi \emph{chỉ dữ liệu}:
+\begin{enumerate}
+  \item Với mỗi cơ hội hỏi trong tập train và validation, câu hỏi gốc của dataset được giữ nếu đã qua bộ kiểm tra và các
+        cổng dữ liệu của E5D.
+  \item Các cơ hội còn lại do Qwen3-8B (thầy) diễn đạt từ đúng prompt Planner lúc suy luận, giải mã greedy. Đầu ra chỉ
+        được giữ nếu qua cùng bộ kiểm tra; đầu ra lỗi bị bỏ, không thay bằng câu mẫu.
+  \item Tập train được giới hạn tối đa \num{3000} mẫu mỗi slot để giảm lệch slot.
+  \item Trò vẫn là Qwen3-1.7B để chạy được trên laptop 8 GB. LoRA, learning rate, số epoch, dừng sớm và seed giống hệt E5D;
+        chỉ đổi cách chia batch (16 × 1 thay vì 1 × 16, batch hiệu dụng vẫn 16) để chạy trên một GPU H200.
+\end{enumerate}
+
+Pipeline đã được chạy thử ở quy mô nhỏ trên GPU 8 GB, dùng Qwen3-1.7B đóng vai thầy chỉ để kiểm tra luồng chạy: trên
+40 hội thoại train có 131 cơ hội hỏi; cách làm của E5D giữ được 13 (10\%), còn có thêm thầy giữ được 119 (91\%). Dữ liệu
+sinh ra qua bộ kiểm tra provenance, và 3 bước huấn luyện thử chạy được, nạp lại adapter và sinh ra câu hỏi JSON hợp lệ.
+Đây là kiểm tra kỹ thuật, \textbf{chưa phải kết quả thí nghiệm}. Runbook đặt một cổng bắt buộc: nếu Qwen3-8B không vượt rõ
+E5A trên tập test đóng băng thì dừng E5E.
