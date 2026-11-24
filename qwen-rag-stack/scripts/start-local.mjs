@@ -3,6 +3,10 @@ import { join } from "node:path";
 import { root, runPython } from "./python-runtime.mjs";
 
 process.env.MEDDIES_LOCAL_FILES_ONLY ??= "true";
+// MEDDIES_API_PORT: use another port when 8000 is taken. vite.config.ts reads the same
+// variable for its API proxy, so `npm run public` keeps working.
+const apiPort = process.env.MEDDIES_API_PORT ?? "8000";
+if (!/^\d{2,5}$/.test(apiPort)) throw new Error("MEDDIES_API_PORT must be a port number");
 // --public: Vite proxies the API on the same origin and a Cloudflare quick
 // tunnel publishes :5173 over HTTPS (needs cloudflared on PATH).
 const publicTunnel = process.argv.includes("--public");
@@ -20,7 +24,7 @@ function stop(code = 0) {
   for (const child of children) child.kill();
 }
 try {
-  children.push(runPython(["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--no-proxy-headers"], "baseline"));
+  children.push(runPython(["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", apiPort, "--no-proxy-headers"], "baseline"));
   children.push(spawn(process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "--mode", "local-node", "--host", "127.0.0.1", "--port", "5173", "--strictPort"], {
     cwd: root, stdio: "inherit", env: process.env, windowsHide: true,
   }));
