@@ -43,6 +43,12 @@ LIMITATIONS = [
 ]
 
 
+CITATION_RETRY_PROMPT = (
+    "Câu trả lời trên chưa ghi mã nguồn. Hãy viết lại ngắn gọn bằng tiếng Việt: chỉ giữ những ý có trong các đoạn "
+    "[Source S1], [Source S2]... đã cho, đặt mã như [S1] ngay sau mỗi ý, không thêm thông tin nào ngoài các đoạn đó."
+)
+
+
 def _grounded_prompt() -> str:
     return with_persona(PROMPT_PATH.read_text(encoding="utf-8"))
 
@@ -196,7 +202,8 @@ class ConsultationOrchestrator:
         latest_user = next(
             item["content"] for item in reversed(messages) if item.get("role") == "user"
         )
-        scope = check_scope(latest_user)
+        first_turn = sum(1 for item in messages if item.get("role") == "user") == 1
+        scope = check_scope(latest_user, first_turn=first_turn)
         if not scope.in_scope:
             state.conversation_status = "OUT_OF_SCOPE"
             return self._response(
@@ -263,6 +270,16 @@ class ConsultationOrchestrator:
             patient_summary=patient_summary, context=context,
         )
         reply = await self.inference.generate(grounded_messages)
+        if not unsafe_final_response(reply) and not cited_source_ids(remove_unknown_citations(reply, citations)):
+            # Small models often answer from the sources but drop the [S#] markers. Ask once for a
+            # rewrite that keeps only sourced points; the model attributes, never this code.
+            retried = await self.inference.generate([
+                *grounded_messages,
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": CITATION_RETRY_PROMPT},
+            ])
+            if cited_source_ids(remove_unknown_citations(retried, citations)) and not unsafe_final_response(retried):
+                reply = retried
         if unsafe_final_response(reply):
             return self._response(state, action=action, provider="safety-validator", grounding_status="degraded",
                                   patient_state=patient_state, assessment=assessment,

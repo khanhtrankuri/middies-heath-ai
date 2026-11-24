@@ -75,3 +75,11 @@ test("collected facts show only user-reported state, never hypotheses", () => {
   assert.deepEqual(rows.map((row) => row.label), ["Triệu chứng đã ghi nhận", "Bạn cho biết không có", "Thời gian", "Vị trí", "Thuốc đang dùng"]);
   assert.equal(rows[2].value, "từ hôm qua");
 });
+
+test("resolved distant episodes and prevention questions match the backend router", () => {
+  assert.equal(localEmergency("Năm ngoái tôi từng bị ngất một lần, giờ đã khỏe. Làm sao để phòng ngất?"), false);
+  for (const text of ["Hôm qua tôi bị ngất", "Năm ngoái tôi bị ngất", "Tôi từng bị ngất, hôm nay lại ngất", "Tôi đau ngực, trước đây từng bị nhồi máu"]) {
+    assert.equal(localEmergency(text), true, text);
+  }
+  assert.equal(localEmergencyKind("Năm ngoái tôi từng muốn tự tử, giờ đã ổn"), "self_harm");
+});

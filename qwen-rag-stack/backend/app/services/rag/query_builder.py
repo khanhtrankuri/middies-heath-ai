@@ -87,6 +87,7 @@ _GENERAL_QUESTION = re.compile(
     r"|\bco nguy hiem (?:khong|ko)\b|\bnguy hiem nhu the nao\b"
     r"|\bcach (?:phong|phong ngua|phong tranh|dieu tri|nhan biet|xu tri|cham soc)\b"
     r"|\bkhi nao (?:can|nen) (?:di kham|nhap vien|di vien|gap bac si)\b"
+    r"|\bla (?:benh|tinh trang|hien tuong|chung benh|chung) gi\b"
 )
 
 

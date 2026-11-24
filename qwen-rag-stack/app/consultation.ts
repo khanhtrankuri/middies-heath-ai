@@ -165,6 +165,11 @@ function fold(value: string, strip = true): string {
   return strip ? collapsed.trim() : collapsed;
 }
 
+const SELF_HARM_NEEDLES = new Set(SELF_HARM_PHRASES.map((phrase) => fold(phrase)));
+const PREVENTION_BEFORE = /\b(?:phong|phong ngua|phong tranh|de phong|tranh)(?: bi)?\s*$/;
+const DISTANT_PAST = /\b(?:nam ngoai|nam truoc|(?:\d+|vai|may|nhieu) (?:nam|thang) truoc|truoc day|hoi nho|ngay xua|tung)\b/;
+const RESOLVED_AFTER = /\b(?:gio|hien|hien tai|bay gio|nay)\s+(?:da\s+)?(?:khoe|on|khoi|binh thuong|het)\b|\bda (?:khoi|khoe lai|het han)\b/;
+
 function isInformationQuestion(text: string): boolean {
   const body = fold(text).replace(/[\s?？.]+$/, "");
   if (!body || /[,.;:!?？\n]/.test(body)) return false;
@@ -179,7 +184,11 @@ function affirmed(needle: string, prefix: string, suffix: string): boolean {
   if (needle === "muon chet" && IDIOM_BEFORE_DIE.test(prefix)) return false;
   const clause = (prefix.split(/\b(?:va|nhung|ma|tuy nhien|bay gio|hien tai|luc nay|and|but|however|now)\b|[,.;!?\n]/).at(-1) ?? "")
     .replace(/\b(?:khong (?:chi|het|giam)|not only)\b/g, "");
-  return !/\b(?:khong|chua|ko|no|not|without|deny|denies)\b(?:\s+\w+){0,4}\s*$/.test(clause);
+  if (/\b(?:khong|chua|ko|no|not|without|deny|denies)\b(?:\s+\w+){0,4}\s*$/.test(clause)) return false;
+  if (SELF_HARM_NEEDLES.has(needle)) return true;
+  // Same rules as backend/app/triage.py: prevention wording, or a distant episode the user says is resolved.
+  if (PREVENTION_BEFORE.test(prefix)) return false;
+  return !(DISTANT_PAST.test(clause) && RESOLVED_AFTER.test(suffix));
 }
 
 function phrasePresent(text: string, phrase: string): boolean {
