@@ -83,3 +83,12 @@ test("resolved distant episodes and prevention questions match the backend route
   }
   assert.equal(localEmergencyKind("Năm ngoái tôi từng muốn tự tử, giờ đã ổn"), "self_harm");
 });
+
+test("sudden weakness or speech trouble escalates in the browser too, without false alarms", () => {
+  for (const text of ["Mẹ tôi đột ngột yếu tay chân bên trái, nói khó.", "Bố tôi bỗng nhiên nói ngọng và yếu nửa người.", "Tự nhiên tôi yếu chân, méo miệng."]) {
+    assert.equal(localEmergency(text), true, text);
+  }
+  for (const text of ["Tôi không yếu tay chân, chỉ hơi mỏi vai.", "Tự nhiên tôi thấy buồn ngủ sau bữa trưa.", "Đột quỵ là gì?"]) {
+    assert.equal(localEmergency(text), false, text);
+  }
+});

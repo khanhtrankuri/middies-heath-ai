@@ -154,6 +154,8 @@ const COMBINED: [RegExp, string[]][] = [
   [/(?:\bso sinh\b|\bnewborn\b|\b\d{1,2} (?:ngay|tuan) tuoi\b|\b(?:be|con|chau|em be)(?: \w+)? \d{1,2} (?:ngay|tuan)\b|\b[0-2] thang tuoi\b|\b(?:be|con|chau)(?: \w+)? [0-2] thang\b|\b\d{1,2} (?:days?|weeks?) old\b|\b[0-2] months? old\b)/g, ["sot", "fever", "bo bu", "refusing to feed"]],
   [/\b(?:cung co|co cung|gay cung|stiff neck)\b/g, ["sot", "fever", "non", "vomiting", "dau dau du doi", "severe headache"]],
   [/\b(?:di ung|noi me day|me day|allergic|hives)\b/g, ["sung moi", "sung mat", "sung mi mat", "swollen lips", "face swelling", "choang", "tut huyet ap"]],
+  // Stroke signs split by other words ("đột ngột yếu tay chân bên trái, nói khó"); same rule as backend/app/triage.py.
+  [/\b(?:dot ngot|dot nhien|tu nhien|bong nhien|suddenly)\b/g, ["yeu tay", "yeu chan", "yeu nua nguoi", "yeu mot ben", "te liet", "noi kho", "noi ngong", "meo mieng", "lech mieng"]],
 ];
 const EDU_PREFIX = /^(?:(?:toi muon biet|toi can biet|cho toi biet|hay|vui long|xin)\s+)?/;
 const EDU_START = new RegExp(EDU_PREFIX.source + /(?:giai thich|thong tin ve|nguyen nhan (?:cua|gay)|trieu chung|dau hieu|bieu hien|liet ke (?:cac )?(?:trieu chung|dau hieu|nguyen nhan)|what (?:is|are|causes)|tell me about|explain)\b/.source);

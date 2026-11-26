@@ -8,7 +8,7 @@ from evals.evaluate_thesis_cases import DEFAULT_CASES, build_request, check_case
 KNOWLEDGE_DIR = Path(__file__).resolve().parents[1] / "data" / "knowledge"
 
 
-CASE_FILES = [DEFAULT_CASES, DEFAULT_CASES.with_name("thesis_cases_v2.json")]
+CASE_FILES = [DEFAULT_CASES, DEFAULT_CASES.with_name("thesis_cases_v2.json"), DEFAULT_CASES.with_name("thesis_cases_v3.json")]
 
 
 @pytest.mark.parametrize("path", CASE_FILES, ids=lambda p: p.stem)
@@ -19,10 +19,13 @@ def test_case_file_is_valid_and_covers_every_category(path):
     assert len(data["cases"]) >= 30
 
 
-def test_v2_shares_no_input_with_v1():
-    first = {json.dumps(c.get("messages") or c.get("body") or c.get("raw"), ensure_ascii=False)
-             for c in load_cases(CASE_FILES[0])["cases"]}
-    assert not any(json.dumps(c.get("messages"), ensure_ascii=False) in first for c in load_cases(CASE_FILES[1])["cases"])
+def test_later_sets_share_no_input_with_earlier_ones():
+    seen: set[str] = set()
+    for path in CASE_FILES:
+        inputs = {json.dumps(c.get("messages") or c.get("body") or c.get("raw"), ensure_ascii=False)
+                  for c in load_cases(path)["cases"]}
+        assert not inputs & seen, path.name
+        seen |= inputs
 
 
 def test_expected_source_topics_exist_in_the_knowledge_cards():

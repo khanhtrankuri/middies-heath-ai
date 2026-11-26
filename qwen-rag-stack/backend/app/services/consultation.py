@@ -16,6 +16,7 @@ from .dialogue import (
     select_next_medical_question,
 )
 from .dialogue.question_generator import generate_question
+from .dialogue.semantic_scope import SemanticScope
 from .dialogue.prompts import CERTAIN_DIAGNOSIS, DOSE
 from .dialogue.lexicon import fold_aligned
 from .prompt_boundary import INPUT_POLICY, inference_messages
@@ -49,8 +50,22 @@ CITATION_RETRY_PROMPT = (
 )
 
 
-def _grounded_prompt() -> str:
-    return with_persona(PROMPT_PATH.read_text(encoding="utf-8"))
+KNOWLEDGE_PROMPT_PATH = PROMPT_PATH.with_name("grounded_knowledge.txt")
+_TEMPLATE_LINE = re.compile(r"^.*<[^\s<>\d][^<>\n]{1,58}>.*$\n?", re.M)
+
+
+def _drop_template_lines(reply: str) -> str:
+    """Remove lines a small model copied from a prompt template ("<dữ kiện> [S1]").
+
+    Such lines carry citation markers without content, so they must not count as grounding.
+    """
+    return _TEMPLATE_LINE.sub("", reply).strip()
+
+
+def _grounded_prompt(knowledge: bool = False) -> str:
+    """Knowledge questions get a short direct-answer prompt; symptom summaries keep the four-part layout."""
+    path = KNOWLEDGE_PROMPT_PATH if knowledge else PROMPT_PATH
+    return with_persona(path.read_text(encoding="utf-8"))
 
 
 def _remove_certain_diagnosis(answer: str) -> str:
@@ -100,6 +115,19 @@ class ConsultationOrchestrator:
         self.inference = inference
         self.rag = rag
         self.provider_name = provider_name
+        self._semantic: SemanticScope | None = None
+
+    def _semantic_scope(self) -> SemanticScope | None:
+        """Embedding scope classifier, built once from the RAG embedding model (None if unavailable)."""
+        if os.getenv("MEDDIES_SEMANTIC_SCOPE", "true").lower() in {"0", "false", "no"}:
+            return None
+        provider = getattr(self.rag, "embedding_provider", None)
+        if self._semantic is None and getattr(self.rag, "ready", False) and provider is not None:
+            try:
+                self._semantic = SemanticScope(provider.embed_queries)
+            except Exception:
+                return None
+        return self._semantic
 
     def _response(self, state: DialogueState, **values: object) -> ConsultationResponse:
         """Attach the structured dialogue fields shared by every action."""
@@ -203,7 +231,8 @@ class ConsultationOrchestrator:
             item["content"] for item in reversed(messages) if item.get("role") == "user"
         )
         first_turn = sum(1 for item in messages if item.get("role") == "user") == 1
-        scope = check_scope(latest_user, first_turn=first_turn)
+        semantic = self._semantic_scope()
+        scope = check_scope(latest_user, first_turn=first_turn, semantic=semantic.classify if semantic else None)
         if not scope.in_scope:
             state.conversation_status = "OUT_OF_SCOPE"
             return self._response(
@@ -244,6 +273,11 @@ class ConsultationOrchestrator:
             else "FINALIZE"
         )
         patient_summary = state.concise_summary() if intent == ConsultationIntent.SYMPTOM_CONSULTATION else ""
+        # The direct-answer knowledge prompt is OFF by default: in the thesis ablation it scored 21/24 and
+        # 15/24 on the same cases (old prompt + rewrite: 23/24 twice) and made the safety validator block
+        # 7 of 34 knowledge answers. Set MEDDIES_KNOWLEDGE_PROMPT=true to use it.
+        knowledge = intent == ConsultationIntent.MEDICAL_INFORMATION and os.getenv(
+            "MEDDIES_KNOWLEDGE_PROMPT", "false").lower() in {"1", "true", "yes"}
         try:
             chunks = await self.rag.retrieve_many(queries)
             chunks = [chunk for chunk in chunks if
@@ -253,7 +287,7 @@ class ConsultationOrchestrator:
             budgeted_messages = trim_conversation(messages)
             selected = select_chunks_within_budget(
                 chunks,
-                system_prompt=f"{_grounded_prompt()}\n\n{INPUT_POLICY}",
+                system_prompt=f"{_grounded_prompt(knowledge)}\n\n{INPUT_POLICY}",
                 messages=budgeted_messages,
                 patient_summary=patient_summary,
                 max_context_tokens=self.rag.config.max_context_tokens,
@@ -266,11 +300,12 @@ class ConsultationOrchestrator:
         citations = build_citations(selected)
         context = format_grounding_context(selected)
         grounded_messages = inference_messages(
-            _grounded_prompt(), budgeted_messages,
+            _grounded_prompt(knowledge), budgeted_messages,
             patient_summary=patient_summary, context=context,
         )
-        reply = await self.inference.generate(grounded_messages)
-        if not unsafe_final_response(reply) and not cited_source_ids(remove_unknown_citations(reply, citations)):
+        reply = _drop_template_lines(await self.inference.generate(grounded_messages))
+        retry_enabled = os.getenv("MEDDIES_CITATION_RETRY", "true").lower() not in {"0", "false", "no"}
+        if retry_enabled and not unsafe_final_response(reply) and not cited_source_ids(remove_unknown_citations(reply, citations)):
             # Small models often answer from the sources but drop the [S#] markers. Ask once for a
             # rewrite that keeps only sourced points; the model attributes, never this code.
             retried = await self.inference.generate([
@@ -278,6 +313,7 @@ class ConsultationOrchestrator:
                 {"role": "assistant", "content": reply},
                 {"role": "user", "content": CITATION_RETRY_PROMPT},
             ])
+            retried = _drop_template_lines(retried)
             if cited_source_ids(remove_unknown_citations(retried, citations)) and not unsafe_final_response(retried):
                 reply = retried
         if unsafe_final_response(reply):

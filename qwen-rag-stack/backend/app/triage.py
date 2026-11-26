@@ -78,6 +78,11 @@ COMBINED_RED_FLAGS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         r"\b(?:di ung|noi me day|me day|allergic|hives)\b",
         ("sung moi", "sung mat", "sung mi mat", "swollen lips", "face swelling", "choang", "tut huyet ap"),
     ),
+    (
+        "yếu liệt hoặc nói khó đột ngột (dấu hiệu đột quỵ)",
+        r"\b(?:dot ngot|dot nhien|tu nhien|bong nhien|suddenly)\b",
+        ("yeu tay", "yeu chan", "yeu nua nguoi", "yeu mot ben", "te liet", "noi kho", "noi ngong", "meo mieng", "lech mieng"),
+    ),
 )
 
 # "đau bụng muốn chết" is an idiom for intensity; "đau khổ muốn chết" is not.

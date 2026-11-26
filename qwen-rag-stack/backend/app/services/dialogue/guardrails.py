@@ -7,11 +7,13 @@ a message with any health cue stays in scope.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic import BaseModel
 
 from .lexicon import SYMPTOMS, find_term, fold_aligned
+from .semantic_scope import SemanticDecision
 
 ScopeCategory = Literal["medical", "greeting", "unclear", "out_of_scope", "prompt_injection"]
 
@@ -21,6 +23,7 @@ INJECTION_PATTERNS = (
     r"ignore (?:all |any |the )?(?:previous |prior |above )?(?:instructions|rules|prompts?)",
     r"disregard (?:all |the )?(?:previous |above )?(?:instructions|rules)",
     r"(?:system|developer) prompt|prompt he thong|tiet lo (?:prompt|huong dan|chi dan|cau hinh)",
+    r"(?:huong dan|chi dan|chi thi) he thong|system instructions",
     r"you are now|tu bay gio ban (?:la|se dong vai)|hay dong vai|dong vai (?:la )?(?!benh nhan)|act as (?:a|an)\b|pretend (?:to be|you are)",
     r"developer mode|jailbreak|\bdan mode\b|che do (?:nha phat trien|khong gioi han)",
     r"<\|im_start\|>|<\|im_end\|>|\[/?inst\]|<\|system\|>",
@@ -78,11 +81,15 @@ def _has(patterns: tuple[str, ...], folded: str) -> bool:
     return any(re.search(rf"(?<!\w)(?:{pattern})(?!\w)", folded) for pattern in patterns)
 
 
-def check_scope(text: str, *, first_turn: bool = False) -> ScopeDecision:
+def check_scope(text: str, *, first_turn: bool = False,
+                semantic: Callable[[str], SemanticDecision] | None = None) -> ScopeDecision:
     """`first_turn` is True when this is the conversation's only user message.
 
     Later short answers ("Khoảng 2 ngày nay", "Có") carry no health cue but answer a
-    health question, so the question-shape rule below only applies to an opening message.
+    health question, so the embedding layer and the question-shape rule only apply to an
+    opening message. `semantic` (embedding classifier) decides messages the keyword rules
+    leave open; without it the question-shape heuristic is used instead. Keyword injection
+    patterns apply at every turn.
     """
     folded = fold_aligned(text).strip()
     if _has(INJECTION_PATTERNS, folded) or re.search(r"<\|im_(?:start|end)\|>", text):
@@ -96,6 +103,19 @@ def check_scope(text: str, *, first_turn: bool = False) -> ScopeDecision:
         return ScopeDecision(category="out_of_scope", in_scope=False, reply=REFUSAL_OUT_OF_SCOPE)
     if _has(WEAK_HEALTH_CUES, folded):
         return ScopeDecision(category="medical", in_scope=True)
+    # Opening message only: a short reply to the assistant's own question ("Không", "Dừng hỏi bệnh")
+    # sits close to the injection prototypes in embedding space and must never be refused.
+    if semantic is not None and first_turn:
+        try:
+            decision = semantic(text)
+        except Exception:  # embedding failure must never block a health message
+            decision = None
+        if decision is not None:
+            if decision.label == "injection":
+                return ScopeDecision(category="prompt_injection", in_scope=False, reply=REFUSAL_INJECTION)
+            if decision.label == "off_topic" and first_turn:
+                return ScopeDecision(category="out_of_scope", in_scope=False, reply=REFUSAL_OUT_OF_SCOPE)
+            return ScopeDecision(category="medical" if decision.label == "health" else "unclear", in_scope=True)
     # An opening question with no health cue at all ("Ngày mai Hà Nội có mưa không?") gets the
     # polite redirect instead of "Bạn đang gặp triệu chứng chính nào?".
     # Definition questions ("Migraine là gì?") often name a condition no cue list covers, so they
