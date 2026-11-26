@@ -181,7 +181,7 @@ Mức & Phạm vi & Công cụ \\
 Đơn vị & Hàm thuần: DST, Planner, bộ kiểm tra đầu ra, chuẩn hóa trích dẫn, làm sạch dữ liệu, lưu phiên, dựng tóm tắt & pytest, \code{node --test} \\
 Thành phần & API với mô hình giả lập: giới hạn yêu cầu, an toàn nhiều lượt, xử lý lỗi mô hình & pytest + TestClient \\
 Hồi quy an toàn & 90 ca cấp cứu, 25 ca DST, 29 ca hành vi, 107 hồ sơ vòng kín & script đánh giá \\
-Đầu cuối & 67 ca trên hệ thống thật (Mục~\ref{sec:e2e}, Phụ lục~\ref{app:tests}) & \code{evaluate\_thesis\_cases.py} \\
+Đầu cuối & 67 ca trên hệ thống thật (Mục~\ref{sec:e2e}, Phụ lục~\ref{app:tests}) & chương trình chấm tự động của đồ án \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -194,13 +194,14 @@ Hồi quy an toàn & 90 ca cấp cứu, 25 ca DST, 29 ca hành vi, 107 hồ sơ 
 \toprule
 Kiểm thử & Kết quả & Ngày chạy \\
 \midrule
-Backend pytest, mã hiện tại & 485 test, đạt toàn bộ & 24/11/2026 \\
+Backend pytest, mã hiện tại & 510 test, đạt toàn bộ & 26/11/2026 \\
 Backend pytest, lần nghiệm thu có ghi biên bản & 393 test, 0 lỗi & 03/11/2026 \\
 Frontend kiểm tra kiểu TypeScript và ESLint & Đạt, 0 cảnh báo & 23/11/2026 \\
-Frontend unit test & 16/16 đạt & 24/11/2026 \\
+Frontend unit test & 17/17 đạt & 26/11/2026 \\
 Bộ định tuyến cấp cứu, 90 ca hồi quy & Recall 1,00; dương tính giả 0,00 & 31/10/2026 \\
 Kiểm thử đầu cuối v1, trước / sau sửa & 57/67 / 67/67 ca đạt & 24/11/2026 \\
-Kiểm thử đầu cuối v2 (bộ mới, sau sửa) & 29/32 ca đạt & 24/11/2026 \\
+Kiểm thử đầu cuối v2 (bộ mới), vòng 2 / cấu hình cuối & 29/32 / 30/32 ca đạt & 24--26/11/2026 \\
+Kiểm thử đầu cuối v3 (bộ đóng băng), vòng 2 / cấu hình cuối & 32/39 / 27/39 ca đạt & 26/11/2026 \\
 Giao diện trên trình duyệt: 1440 px, 375 px, sáng và tối & Hoạt động đúng & 23--24/11/2026 \\
 \bottomrule
 \end{tabularx}

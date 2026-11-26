@@ -29,8 +29,7 @@ Phông chính là Times New Roman nếu máy có, nếu không thì TeX Gyre Ter
 | `chapters/00_abbrev.tex` | Danh mục từ viết tắt |
 | `chapters/01`–`08` | Tám chương nội dung (sơ đồ vẽ bằng TikZ/pgfplots ngay trong chương) |
 | `chapters/09_references.tex` | Tài liệu tham khảo |
-| `chapters/10_appendix.tex` | Phụ lục A: lệnh tái lập |
-| `chapters/11_appendix_tests.tex` | Phụ lục B: bộ ca kiểm thử đầu cuối |
+| `chapters/11_appendix_tests.tex` | Phụ lục A: danh sách ca kiểm thử đầu cuối (chỉ bảng, không có lệnh) |
 | `figures/ui-*.png` | Ảnh chụp giao diện từ hệ thống thật (Qwen3-1.7B + RAG), 24/11/2026 |
 | `generated/thesis_cases_*.tex` | Bảng kết quả kiểm thử, **sinh tự động**, không sửa tay |
 

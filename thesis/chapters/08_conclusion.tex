@@ -32,6 +32,11 @@ thử đầu cuối đạt trên hệ thống thật \\
   \item Lớp luật chắc chắn trên mẫu đã biết nhưng khái quát kém với cách diễn đạt mới: trên bộ ca đầu cuối viết sau khi cố
         định hệ thống, bộ chặn ngoài phạm vi chỉ đạt 3/6 so với 5/5 trên tập phát triển. Sau khi sửa, bộ ca mới v2 cho thấy
         bịt lỗ hổng này lại sinh lỗi ngược (từ chối nhầm câu hỏi sức khỏe): danh sách từ khóa có giới hạn tự nhiên.
+        Lớp phân loại ngữ nghĩa thêm ở vòng 2 giải quyết lỗi này (6/6 câu sức khỏe thường ngày được giữ trên bộ v3) nhưng vẫn để lọt
+        hai câu ngoài lĩnh vực.
+  \item Một bộ kiểm thử đóng băng vẫn tìm ra một lỗi bỏ sót cấp cứu thật (đột quỵ diễn đạt tách rời) mà các bộ phát triển không thấy;
+        và cải tiến prompt cho câu hỏi kiến thức, tưởng là có lợi, làm câu trả lời có nguồn kém ổn định hơn nên bị hoàn tác. Cả hai cho
+        thấy cần đo trên dữ liệu chưa từng dùng để sửa.
   \item Cấu hình khuyến nghị cho bản demo là E5A: Planner kết hợp Qwen3-1.7B gốc, RAG trên chỉ mục 64 tài liệu với xếp hạng
         \code{score}.
 \end{enumerate}

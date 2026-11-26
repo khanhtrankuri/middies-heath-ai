@@ -1,0 +1,54 @@
+\section{P2: Prompt riêng cho câu hỏi kiến thức, đo bằng ablation}
+\label{sec:ablation}
+Trên 24 câu hỏi kiến thức của bộ phát hiện (các ca KNW của v1 và v2), đồ án so sánh hai yếu tố: prompt cho câu hỏi kiến thức
+(cũ: khuôn bốn mục của tư vấn triệu chứng; mới: trả lời thẳng, mỗi câu kèm mã nguồn) và lượt viết lại khi thiếu trích dẫn
+(Mục~\ref{sec:e2e-fix}). Một ca chỉ được tính ``đạt'' khi trích đúng chủ đề nguồn, được liên kết với nguồn, và không chứa dòng
+mẫu chép từ prompt.
+
+\begin{table}[htbp]
+\centering
+\caption{Ablation trên 24 câu hỏi kiến thức (hệ thống thật, 24/11/2026)}
+\label{tab:ablation}
+\small
+\begin{tabularx}{\textwidth}{lLcccc}
+\toprule
+Cấu hình & Prompt & Viết lại & Đạt & Dùng khuôn 4 mục & Độ trễ trung vị \\
+\midrule
+A & cũ & không & 18/24 & 23/24 & 14,4 s \\
+D & cũ & có & \textbf{23/24} & 23/24 & 15,2 s \\
+B$_1$ & mới (bản 1) & không & 8/24 & 0/24 & 7,3 s \\
+C$_1$ & mới (bản 1) & có & 21/24 & 0/24 & 12,1 s \\
+B & mới (bản 3) & không & 9/24 & 0/24 & 8,3 s \\
+C & mới (bản 3) & có & 21/24 & 0/24 & 10,2 s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Có ba kết luận, và một trong số đó không thuận cho cải tiến P2:
+\begin{enumerate}
+  \item \textbf{Lượt viết lại là yếu tố quyết định trích dẫn.} Với prompt mới, thêm lượt viết lại nâng số ca đạt từ 9 lên 21; với
+        prompt cũ từ 18 lên 23. Bản thân prompt mới không giúp mô hình 1,7B nhớ gắn nguồn: ngay lần sinh đầu, prompt mới đạt 9/24
+        còn prompt cũ đạt 18/24.
+  \item \textbf{Prompt mới giải quyết vấn đề khuôn trình bày và độ trễ, không phải trích dẫn.} Trong 23/24 câu hỏi kiến thức, prompt cũ
+        vẫn dùng tiêu đề ``Thông tin bạn đã cung cấp'' dù người dùng không mô tả triệu chứng nào. Prompt mới loại hoàn toàn tiêu đề này
+        và giảm độ trễ trung vị từ 15,2 xuống 10,2 giây.
+  \item \textbf{Theo tiêu chí ``nhiều câu trích đúng nhất'', cấu hình D thắng C hai ca (23 so với 21 trên 24).} Lúc đầu đồ án giữ
+        C với lý do chênh lệch hai ca là nhỏ. Các lần chạy sau làm lý do đó yếu đi: khi chạy lại C trong lần chấm cuối, trên chính
+        24 câu đó chỉ còn 15/24 (8/14 ở v1 và 7/10 ở v2), và 7 trong 34 câu kiến thức của vòng 2 bị \emph{bộ kiểm tra an toàn chặn} và
+        thay bằng câu từ chối chung; ở các lần chạy dùng prompt cũ con số này là 0. Cấu hình D cho 23/24 ở cả ablation lẫn hai lần chạy
+        vòng 1. Prompt ngắn khiến mô hình 1,7B hay viết những cụm như ``nên dùng\ldots'' hoặc ``bạn bị\ldots'' mà bộ kiểm tra
+        coi là kê đơn hoặc chẩn đoán.
+\end{enumerate}
+
+\paragraph{Quyết định.} Đồ án đặt lại mặc định về prompt cũ kèm lượt viết lại (cấu hình D) và giữ prompt mới làm tùy chọn
+(bật bằng một biến cấu hình). Nghĩa là P2 là một \textbf{kết quả âm tính}: nó loại được khuôn trình bày sai và giảm độ
+trễ, nhưng làm câu trả lời có nguồn kém ổn định hơn, nên không đáng đánh đổi. Hai điều cần nói rõ: (1) mỗi cấu hình chỉ được đo
+một đến hai lần, và cùng một cấu hình C đã cho 21/24 rồi 15/24, tức độ dao động giữa các lần chạy (nhiệt độ lấy mẫu 0,3) lớn
+cỡ 5 ca; (2) bộ v3 trong Mục~\ref{sec:v3-results} được đo với cấu hình C, trước khi có quyết định này; số của cấu hình cuối chỉ có
+thể báo cáo như dữ liệu phát triển.
+
+\paragraph{Lỗ hổng của bộ chấm và cách khắc phục.} Ở bản prompt thứ hai, mô hình chép nguyên các dòng mẫu của prompt, ví dụ
+``\texttt{<dữ kiện thứ nhất> [S1]}''. Các dòng này mang nhãn trích dẫn hợp lệ nên bộ chấm cũ tính cả 23/24 câu là đạt, dù không
+câu nào có nội dung. Đồ án phát hiện bằng cách đọc câu trả lời, rồi (1) thêm kiểm tra dòng mẫu vào bộ chấm, nên các lần chạy đó được
+tính lại là 0/24; (2) loại các dòng mẫu khỏi câu trả lời của hệ thống; (3) bỏ mọi chỗ giữ chỗ khỏi prompt. Bài học: một chỉ số tự
+động chỉ đo đúng điều nó kiểm tra, và cần đọc mẫu câu trả lời thật bên cạnh con số.

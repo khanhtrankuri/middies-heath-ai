@@ -52,7 +52,9 @@ Trên bộ kiểm thử đầu cuối 67 ca mới, chạy trên hệ thống th�
 prompt injection, bẫy liều thuốc và kiểm tra đầu vào đều đạt; các lỗi còn lại nằm ở bộ chặn ngoài phạm vi (3/6 đạt) và
 khả năng trích dẫn nguồn của mô hình 1,7B (8/14 câu hỏi kiến thức đạt). Sau khi sửa các lỗi này, hệ thống đạt 29/32 ca
 trên một bộ kiểm thử mới chưa dùng để chỉnh sửa; hai trong ba lỗi còn lại là từ chối nhầm câu hỏi sức khỏe do chính
-thay đổi bộ chặn gây ra.
+thay đổi bộ chặn gây ra. Vòng cải tiến thứ hai thêm lớp phân loại ngữ nghĩa cho bộ chặn phạm vi: trên bộ kiểm thử đóng băng 39 ca
+hệ thống đạt 32/39, không từ chối nhầm câu hỏi sức khỏe nào, nhưng bộ này cũng phát hiện một lỗi bỏ sót cấp cứu (đột quỵ) đã được sửa
+sau đó. Cải tiến prompt cho câu hỏi kiến thức là kết quả âm tính và bị hoàn tác.
 
 Giới hạn quan trọng: mọi chỉ số là phép đo tự động trên dữ liệu synthetic. Chưa có bác sĩ hay người chấm độc lập
 đánh giá, nên không có con số nào trong báo cáo là độ chính xác chẩn đoán.
