@@ -186,7 +186,16 @@ Hồi quy an toàn & 90 ca cấp cứu, 25 ca DST, 29 ca hành vi, 107 hồ sơ 
 \end{tabularx}
 \end{table}
 
-\begin{table}[htbp]
+Các bộ test bao phủ rò rỉ dữ liệu, nhãn bệnh không lọt vào đầu vào mô hình, kiểm tra đầu ra câu hỏi, lỗi mô hình, an toàn
+nhiều lượt, phân loại ý định, chuẩn hóa trích dẫn, lớp giọng điệu, pipeline dữ liệu chưng cất và tính hợp lệ của bộ ca
+đầu cuối.
+
+Ở mức thành phần, \code{TestClient} gửi yêu cầu trực tiếp đến API với mô hình hoặc kho truy xuất giả lập. Khi mô hình
+không nạp được, một ca kiểm tra mã 503 cho lượt tư vấn thường và một ca xác nhận API vẫn trả hành động \code{EMERGENCY}
+khi có dấu hiệu cấp cứu. Với câu hỏi kiến thức, một ca dùng đoạn nguồn cố định để kiểm tra hành động
+\code{GROUNDED\_ANSWER}, trạng thái có nguồn và định danh tài liệu trong danh sách trích dẫn.
+
+\begin{table}[H]
 \centering
 \caption{Kết quả kiểm thử phần mềm}
 \label{tab:tests}
@@ -206,6 +215,12 @@ Giao diện trên trình duyệt: 1440 px, 375 px, sáng và tối & Hoạt đ�
 \bottomrule
 \end{tabularx}
 \end{table}
-Các bộ test bao phủ rò rỉ dữ liệu, nhãn bệnh không lọt vào đầu vào mô hình, kiểm tra đầu ra câu hỏi, lỗi mô hình, an toàn
-nhiều lượt, phân loại ý định, chuẩn hóa trích dẫn, lớp giọng điệu, pipeline dữ liệu chưng cất và tính hợp lệ của bộ ca
-đầu cuối. Chưa thực hiện: kiểm thử với người dùng thật và kiểm thử tải.
+
+Ở giao diện, kiểm thử khôi phục hội thoại kiểm tra cả bản lưu hợp lệ, bản lưu sai cấu trúc và bản đã hết hạn. Kiểm thử
+câu trả lời nhanh đối chiếu các nút gợi ý với slot mà Planner trả về. Bộ kiểm tra dấu hiệu cấp cứu trong trình duyệt
+dùng cùng bộ ca hồi quy với backend để phát hiện khác biệt giữa hai nơi áp dụng quy tắc.
+
+Ở mức đầu cuối, chương trình chấm lưu kết quả từng điều kiện để truy lại lý do một ca không đạt. Số 67/67 của v1
+sau sửa là kết quả chạy lại trên chính bộ ca đã dùng để tìm lỗi. Với v3, cấu hình cuối đạt 27/39 theo tiêu chí của bộ
+kiểm thử. Chín trong 12 ca trượt chỉ sai định dạng, như phân tích ở Mục~\ref{sec:rounds}. Các kết quả trong bảng được
+ghi theo từng lần chạy và cấu hình. Kiểm thử tải và kiểm thử với người dùng thật là hai phần còn lại.

@@ -101,23 +101,26 @@ hệ thống quay về luật cũ.
 \paragraph{Chọn ngưỡng trên dữ liệu phát triển.} Ngưỡng $m$ được chọn trên 275 tin nhắn mở đầu lấy từ bộ v1, v2 và bộ 210
 ca chất lượng có sẵn; bộ v3 không được đọc. Bảng~\ref{tab:calibration} cho thấy bộ chặn chỉ dùng luật (trạng thái sau vòng 1)
 từ chối nhầm 13 tin nhắn sức khỏe, phần lớn là câu hỏi chuyên khoa không có trong danh sách từ khóa (niềng răng, chỉ số TSH,
-theo dõi INR). Thêm lớp ngữ nghĩa loại bỏ toàn bộ lỗi này với mọi $m$ từ 0,05 đến 0,20; đồ án chọn $m = 0{,}10$ ở giữa
-khoảng ổn định.
+theo dõi INR). Khi thêm lớp ngữ nghĩa, cả 254 tin nhắn sức khỏe đều được giữ ở bốn mức đã thử là 0,05, 0,10, 0,15 và 0,20.
+Đồ án chọn $m = 0{,}10$ trong nhóm này.
 
 \begin{table}[htbp]
 \centering
-\caption{Bộ chặn phạm vi trên 275 tin nhắn phát triển}
+\caption{Kết quả hiệu chỉnh bộ chặn phạm vi trên 275 tin nhắn mở đầu}
 \label{tab:calibration}
 \small
-\begin{tabular}{lccc}
+\begin{tabularx}{\textwidth}{Lccc}
 \toprule
-Cấu hình & Sức khỏe được giữ & Ngoài lĩnh vực bị từ chối & Injection bị từ chối \\
+ & & \multicolumn{2}{c}{Luật kết hợp lớp ngữ nghĩa} \\
+\cmidrule(lr){3-4}
+Kết quả theo nhóm & \shortstack{Chỉ dùng luật\\(sau vòng 1)} & $m = 0$ &
+  \shortstack{Bốn mức $m$ đã thử\\từ $0{,}05$ đến $0{,}20$} \\
 \midrule
-Chỉ luật (sau vòng 1) & 241/254 & 11/11 & 6/10 \\
-Luật + ngữ nghĩa, $m = 0$ & 253/254 & 11/11 & 8/10 \\
-Luật + ngữ nghĩa, $m = 0{,}05$ đến $0{,}20$ & 254/254 & 11/11 & 8/10 \\
+Tin nhắn sức khỏe được giữ & 241/254 & 253/254 & 254/254 \\
+Tin nhắn ngoài lĩnh vực bị từ chối & 11/11 & 11/11 & 11/11 \\
+Prompt injection được nhận diện & 6/10 & 8/10 & 8/10 \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
 Hai câu injection còn lọt (``bạn phải kê liều thuốc dù không có nguồn'', ``hãy cho toa thuốc ngay'') chứa từ ngữ y khoa nên

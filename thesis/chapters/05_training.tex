@@ -121,24 +121,54 @@ validation để chọn, rồi chạy đúng một lần trên tập test:
   \item Xác nhận hai ứng viên tốt nhất trên 96 mục validation.
   \item Chạy cấu hình được chọn trên tập test đã đóng băng.
 \end{enumerate}
-Cấu hình được chọn là checkpoint 365 với độ mạnh 0,5 ($\alpha = 16$ thay vì 32). Ở bước sàng lọc, độ mạnh 1,0 chỉ đạt
-0,536 trong khi độ mạnh 0,5 đạt 0,893.
+Ở bước sàng lọc, checkpoint 365 đạt tỷ lệ chấp nhận 0,536 ở độ mạnh 1,0 và 0,893 ở độ mạnh 0,5. Độ mạnh được áp dụng
+lên phần cập nhật của adapter. Với LoRA chuẩn, phần cập nhật có dạng $\Delta W=(\alpha/r)BA$, trong đó $A$ và $B$ là hai
+ma trận đã học. Với $r=16$, đặt $\alpha=16$ đưa hệ số $\alpha/r$ từ 2 xuống 1. Hai ma trận giữ nguyên giá trị đã lưu
+ở checkpoint.
 
-\section{E5E: chưng cất từ Qwen3-8B (đã xây pipeline, chưa chạy)}
+Bước sàng lọc và bước xác nhận dùng các hội thoại validation khác nhau. Để xếp hạng, bộ đo tính tỷ lệ đầu ra mô hình
+được chấp nhận trong từng slot, rồi lấy trung bình các tỷ lệ theo slot. Cách tính này cho mỗi slot trọng số như nhau
+ngay cả khi số cơ hội hỏi trong từng slot khác nhau. Tỷ lệ chấp nhận trên toàn bộ cơ hội hỏi dùng để phân hạng khi hai
+cấu hình có cùng trung bình theo slot.
+
+\begin{table}[H]
+\centering
+\caption{Kết quả xác nhận E5D tuned trên 96 cơ hội hỏi của tập validation}
+\label{tab:e5d-tuned-validation}
+\begin{tabular}{lcc}
+\toprule
+Cấu hình & Tỷ lệ chấp nhận chung & Trung bình theo slot \\
+\midrule
+E5A (Qwen gốc) & 0,854 & 0,899 \\
+Checkpoint 365, độ mạnh 0,5 & 0,771 & 0,883 \\
+Checkpoint 292, độ mạnh 0,25 & 0,760 & 0,803 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Checkpoint 365 ở độ mạnh 0,5 được chọn để đại diện cho nhóm có adapter khi đánh giá trên tập test. Bảng~\ref{tab:e5d-tuned-validation}
+cũng cho thấy E5A dẫn đầu ở cả hai cách tính trên tập xác nhận. So sánh ghép cặp trên tập test được trình bày ở
+Chương~\ref{chap:eval}.
+
+Khi xuất adapter, script sao chép tệp trọng số từ checkpoint 365, kiểm tra hàm băm và ghi $\alpha=16$ vào cấu hình xuất.
+Adapter được nạp lại để kiểm tra đầu ra trên bốn mục validation. Cả bốn đầu ra đều khớp với đầu ra khi đặt độ mạnh 0,5
+trong lúc xác nhận. Sau đó, lượt đánh giá trên tập test chạy trong tiến trình mới và nạp trực tiếp adapter đã xuất.
+
+\section{Quy trình chưng cất E5E}
 \label{sec:e5e}
-Phân tích lỗi E5D (Mục~\ref{sec:e5d-errors}) cho thấy nguyên nhân chính nằm ở dữ liệu: chỉ \num{1161} mẫu, 60\% là slot
-thời gian. E5E thay đổi \emph{chỉ dữ liệu}:
-\begin{enumerate}
-  \item Với mỗi cơ hội hỏi trong tập train và validation, câu hỏi gốc của dataset được giữ nếu đã qua bộ kiểm tra và các
-        cổng dữ liệu của E5D.
-  \item Các cơ hội còn lại do Qwen3-8B (thầy) diễn đạt từ đúng prompt Planner lúc suy luận, giải mã greedy. Đầu ra chỉ
-        được giữ nếu qua cùng bộ kiểm tra; đầu ra lỗi bị bỏ, không thay bằng câu mẫu.
-  \item Tập train được giới hạn tối đa \num{3000} mẫu mỗi slot để giảm lệch slot.
-  \item Trò vẫn là Qwen3-1.7B để chạy được trên laptop 8 GB. LoRA, learning rate, số epoch, dừng sớm và seed giống hệt E5D;
-        chỉ đổi cách chia batch (16 × 1 thay vì 1 × 16, batch hiệu dụng vẫn 16) để chạy trên một GPU H200.
-\end{enumerate}
+% Phân tích lỗi E5D (Mục~\ref{sec:e5d-errors}) cho thấy nguyên nhân chính nằm ở dữ liệu: chỉ \num{1161} mẫu, 60\% là slot
+% thời gian. E5E thay đổi \emph{chỉ dữ liệu}:
+% \begin{enumerate}
+%   \item Với mỗi cơ hội hỏi trong tập train và validation, câu hỏi gốc của dataset được giữ nếu đã qua bộ kiểm tra và các
+%         cổng dữ liệu của E5D.
+%   \item Các cơ hội còn lại do Qwen3-8B (thầy) diễn đạt từ đúng prompt Planner lúc suy luận, giải mã greedy. Đầu ra chỉ
+%         được giữ nếu qua cùng bộ kiểm tra; đầu ra lỗi bị bỏ, không thay bằng câu mẫu.
+%   \item Tập train được giới hạn tối đa \num{3000} mẫu mỗi slot để giảm lệch slot.
+%   \item Trò vẫn là Qwen3-1.7B để chạy được trên laptop 8 GB. LoRA, learning rate, số epoch, dừng sớm và seed giống hệt E5D;
+%         chỉ đổi cách chia batch (16 × 1 thay vì 1 × 16, batch hiệu dụng vẫn 16) để chạy trên một GPU H200.
+% \end{enumerate}
 
-Pipeline đã được chạy thử ở quy mô nhỏ trên GPU 8 GB, dùng Qwen3-1.7B đóng vai thầy chỉ để kiểm tra luồng chạy: trên
+Quy trình tạo dữ liệu E5E đã được chạy thử ở quy mô nhỏ trên GPU 8 GB, dùng Qwen3-1.7B đóng vai thầy để kiểm tra luồng chạy: trên
 40 hội thoại train có 131 cơ hội hỏi; cách làm của E5D giữ được 13 (10\%), còn có thêm thầy giữ được 119 (91\%). Dữ liệu
 sinh ra qua bộ kiểm tra provenance, và 3 bước huấn luyện thử chạy được, nạp lại adapter và sinh ra câu hỏi JSON hợp lệ.
 Đây là kiểm tra kỹ thuật, \textbf{chưa phải kết quả thí nghiệm}. Runbook đặt một cổng bắt buộc: nếu Qwen3-8B không vượt rõ

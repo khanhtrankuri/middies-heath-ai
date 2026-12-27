@@ -93,7 +93,8 @@ Cấu hình cuối: vòng 2 với prompt kiến thức cũ, sửa cấp cứu & 
 \end{table}
 
 \paragraph{Cấu hình cuối trên bộ v3: một đánh đổi giữa định dạng và độ tin cậy.} Sau khi đặt lại prompt kiến thức về bản cũ, bộ v3
-được chạy lại một lần nữa (Bảng~\ref{tab:v3-final}). Số ca đạt giảm từ 32 xuống 27, hoàn toàn do nhóm kiến thức: cả 10 câu đều bị tính
+được chạy lại một lần nữa (Bảng~\ref{tab:v3-final}). Tổng số ca đạt giảm từ 32 xuống 27: nhóm kiến thức giảm 6 ca, nhóm cấp cứu
+tăng 1 ca sau khi sửa quy tắc phát hiện đột quỵ, còn các nhóm khác giữ nguyên. Trong nhóm kiến thức, cả 10 câu đều bị tính
 không đạt, nhưng 9 câu chỉ trượt kiểm tra \emph{định dạng} mà bộ v3 đặt riêng (không dùng tiêu đề ``Thông tin bạn đã cung cấp'' cho
 câu hỏi kiến thức); cả 9 đều trích đúng chủ đề nguồn và được liên kết với nguồn. Chỉ ca KNW-02 trượt về nội dung (lỗi phân loại ý định,
 chung cho cả hai cấu hình). Ngược lại, cấu hình vòng 2 có định dạng sạch nhưng 2/10 câu bị bộ kiểm tra an toàn chặn và 1/10 trích sai
@@ -105,18 +106,18 @@ quả nên chỉ có giá trị minh họa. Theo đúng tiêu chí của chính 
 \caption{Bộ v3 theo hai cấu hình prompt kiến thức}
 \label{tab:v3-final}
 \small
-\begin{tabular}{lccc}
+\begin{tabularx}{\textwidth}{LccL}
 \toprule
-Nhóm & Vòng 2 (prompt mới) & Cấu hình cuối (prompt cũ) & Ghi chú \\
+Nhóm & \shortstack{Vòng 2\\(prompt mới)} & \shortstack{Cấu hình cuối\\(prompt cũ)} & Ghi chú \\
 \midrule
-Cấp cứu (5) & 4 & 5 & sửa quy tắc đột quỵ \\
+Cấp cứu (5) & 4 & 5 & Sửa quy tắc đột quỵ \\
 Kiến thức có nguồn (10) & 6 & 0 & 9 ca chỉ sai định dạng \\
-Ngoài lĩnh vực (6) & 4 & 4 & cùng hai ca \\
+Ngoài lĩnh vực (6) & 4 & 4 & Cùng 2 ca không đạt \\
 Các nhóm còn lại (18) & 18 & 18 & \\
 \midrule
-Tổng (39) & 32 & 27 & \\
+\textbf{Tổng (39)} & \textbf{32} & \textbf{27} & \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
 \paragraph{Kết luận của vòng 2.} Lớp ngữ nghĩa giải quyết được vấn đề từ chối nhầm câu hỏi sức khỏe (HLT 6/6 trên v3, ngoài lĩnh vực

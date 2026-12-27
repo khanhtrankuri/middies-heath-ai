@@ -51,67 +51,24 @@
 \newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
 \renewcommand{\arraystretch}{1.15}
 
-% ---------- Bìa ----------
-\newcommand{\University}{PHENIKAA UNIVERSITY}
-\newcommand{\ReportTitle}{ĐỒ ÁN TỐT NGHIỆP}
-\newcommand{\TopicTitle}{ỨNG DỤNG AI CHO BÀI TOÁN Y TẾ}
+% ---------- Thông tin dùng trong lời cam đoan và lời cảm ơn ----------
 \newcommand{\StudentName}{Trần Long Khánh}
-\newcommand{\StudentID}{22010449}
-\newcommand{\StudentClass}{K16}
-\newcommand{\Major}{AI\&DS}
-\newcommand{\TrainingType}{Chính Quy}
 \newcommand{\Supervisor}{TS.~Bùi Huy Toàn}
-\newcommand{\ReportPlaceDate}{Hà nội, tháng 11 năm 2026}
 
-\newcommand{\MakeReportCover}{%
-\begin{titlepage}
-  \thispagestyle{empty}
-  \begin{center}
-    \textbf{\fontsize{16pt}{20pt}\selectfont
-      BỘ GIÁO DỤC VÀ ĐÀO TẠO\\[0.25cm]
-      \University}
-
-    \vspace{0.5cm}
-
-    \IfFileExists{imagePKA.png}{%
-      \includegraphics[width=0.38\textwidth]{imagePKA.png}%
-    }{%
-      \fbox{\parbox[c][3.2cm][c]{7cm}{\centering
-        Đặt tệp logo \texttt{imagePKA.png}\\
-        cùng thư mục với tệp \texttt{.tex}}}%
-    }
-
-    \vspace{0.65cm}
-
-    \textbf{\fontsize{20pt}{24pt}\selectfont \ReportTitle}
-
-    \vspace{1.2cm}
-
-    \textbf{\fontsize{17pt}{21pt}\selectfont TÊN ĐỀ TÀI}\\[0.45cm]
-    \textbf{\fontsize{16pt}{20pt}\selectfont \TopicTitle}
-
-    \vfill
-
-    \begin{tabular}{>{\bfseries}p{5.2cm}p{9cm}}
-      Sinh viên thực hiện: & \StudentName\\[0.2cm]
-      Mã số sinh viên: & \StudentID\\[0.2cm]
-      Khóa: & \StudentClass\\[0.2cm]
-      Ngành: & \Major\\[0.2cm]
-      Hệ đào tạo: & \TrainingType\\[0.2cm]
-      Giảng viên hướng dẫn: & \Supervisor\\
-    \end{tabular}
-
-    \vfill
-
-    \textbf{\fontsize{14pt}{17pt}\selectfont \ReportPlaceDate}
-  \end{center}
-\end{titlepage}
+% Bìa chính và bìa phụ xuất từ tệp Word theo mẫu BM.ĐT.19.06.
+\newcommand{\InsertCoverPage}[1]{%
+  \thispagestyle{empty}%
+  \AddToHookNext{shipout/background}{%
+    \put(0,0){\raisebox{-\paperheight}{%
+      \includegraphics[page=#1,width=\paperwidth,height=\paperheight]{cover-phenikaa.pdf}}}}%
+  \null\clearpage
 }
 
 \begin{document}
 
 \hypersetup{pageanchor=false}
-\MakeReportCover
+\InsertCoverPage{1}
+\InsertCoverPage{2}
 \hypersetup{pageanchor=true}
 
 \pagenumbering{roman}

@@ -296,6 +296,12 @@ nêu tên bệnh và không chứa nội dung không an toàn. Nếu đầu ra b
 nguồn câu hỏi là \emph{template} thay vì \emph{model}. Tỷ lệ đầu ra được chấp nhận là chỉ số chính ở
 Chương~\ref{chap:eval}. Lượt sinh câu hỏi luôn dùng greedy decoding, tối đa 160 token, giống hệt lúc đánh giá.
 
+Đầu ra JSON phải là một đối tượng chỉ có khóa \code{question} với giá trị kiểu chuỗi. Sau khi đọc được JSON, bộ kiểm tra
+đối chiếu chủ đề của câu hỏi với slot đích và các thông tin đã ghi trong DST. Ví dụ, khi Planner chọn slot thời gian cho
+triệu chứng đau đầu, câu ``Bạn bị đau đầu từ khi nào?'' phù hợp với mục tiêu. Nếu mô hình hỏi thêm ``Bạn đau ở vị trí
+nào?'', đầu ra bị loại vì chứa hai câu hỏi. API trả kèm kết quả kiểm tra và mã lý do từ chối, để khi đánh giá có thể biết
+mô hình thường sai ở định dạng JSON, hỏi lệch slot hay lặp lại thông tin đã có.
+
 \section{Giả thuyết bệnh và khuyến nghị}
 Khi đủ thông tin, module giả thuyết đối chiếu các đặc điểm đã thu thập với bảng kiến thức tình trạng. Một tình trạng chỉ
 được nêu khi điểm phù hợp từ 2,0 trở lên \emph{và} khớp ít nhất hai đặc điểm. Kết quả là danh sách khả năng liên quan, mỗi
@@ -378,6 +384,23 @@ Lời ghi nhận không chứa dấu hỏi và không nhắc dữ kiện y khoa;
 trả lời cuối của API, nên số liệu E5 ở Chương~\ref{chap:eval} không bị ảnh hưởng. Lớp này tắt được bằng biến môi trường
 \code{MEDDIES\_SOUL\_ENABLED=false}.
 
+Ở nhánh \code{ASK\_MORE}, backend ghép lời ghi nhận vào trường \code{reply} sau khi đã xác định câu hỏi sẽ gửi. Trường
+\code{next\_question.text} chứa riêng câu hỏi, đi kèm slot và lý do Planner chọn slot đó. Backend chuẩn hóa lượt nói gần
+nhất của người dùng để nhận biết các câu như ``Không biết'' hay ``Chưa rõ'', rồi chọn lời ghi nhận theo số lượt trong danh
+sách phù hợp. Chẳng hạn, khi người dùng đáp ``Không rõ nữa'', lời ghi nhận có thể là ``Không sao cả, mình hỏi thêm một chút
+nhé.'' trước câu hỏi tiếp theo. Việc diễn giải câu trả lời và cập nhật các slot vẫn do DST thực hiện.
+
 \section{Xử lý lỗi}
 Khi mô hình chưa nạp hoặc quá thời gian, API trả lỗi 503 và không tạo câu trả lời giả. Hệ thống không tự chuyển sang nhà
 cung cấp mô hình khác. Bộ định tuyến cấp cứu vẫn hoạt động khi mô hình không sẵn sàng.
+
+Khi nhận mã 503 từ API tư vấn, giao diện thông báo dịch vụ chưa sẵn sàng và cho người dùng biết có thể thử lại sau. API
+trả thông báo lỗi chung, còn nhật ký lỗi suy luận chỉ ghi mã yêu cầu để đối chiếu khi vận hành. Điểm cuối \code{/ready}
+trả riêng trạng thái của API, mô hình và RAG. Các trường này giúp xác định thành phần nào chưa sẵn sàng ngay cả khi API
+đã tiếp nhận được yêu cầu.
+
+Với cấu hình mặc định, khi chỉ mục RAG chưa sẵn sàng, truy xuất gặp lỗi hoặc các đoạn nguồn không vừa với giới hạn ngữ
+cảnh, API tư vấn trả thông báo dựng sẵn về giới hạn nguồn tham khảo. Phản hồi có danh sách trích dẫn rỗng và đặt
+\mbox{\code{grounding\_status}} thành \code{degraded}. Điểm cuối tìm kiếm \code{/api/v1/rag/search} trả mã 503 nếu dịch vụ
+truy xuất không khả dụng. Nhờ mã trạng thái HTTP và các trường trong phản hồi, ứng dụng gọi API biết khi nào dịch vụ tư vấn
+tạm thời gián đoạn và khi nào lượt tư vấn vẫn có phản hồi với nguồn tham khảo bị giới hạn.

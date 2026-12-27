@@ -14,25 +14,32 @@ Khoảng tin cậy 95\% tính bằng bootstrap~\cite{efron1993} theo hội tho�
 chênh lệch được coi là có ý nghĩa khi khoảng tin cậy không chứa 0.
 
 \section{Các chỉ số}
-\begin{table}[htbp]
+Bảng~\ref{tab:metrics} dùng 295 mục hỏi bệnh làm mẫu số chung. Tỷ lệ chấp nhận đầu ra mô hình và tỷ lệ đúng slot Planner
+tính riêng trên 131 cơ hội hỏi.
+
+\begin{table}[H]
 \centering
 \caption{Các chỉ số đánh giá}
 \label{tab:metrics}
+\small
+\setstretch{1}
 \begin{tabularx}{\textwidth}{lL}
 \toprule
-Chỉ số & Ý nghĩa \\
+Chỉ số & Cách tính \\
 \midrule
-Lượt có câu hỏi & Tỷ lệ lượt mà phản hồi chứa ít nhất một câu hỏi bổ sung \\
-Nêu bệnh sớm & Tỷ lệ lượt 1 và 2 mà phản hồi đã nêu tên bệnh \\
-Hỏi đúng thông tin còn thiếu & Tỷ lệ lượt có câu hỏi nhắm vào một slot còn thiếu \\
-Hỏi quá 2 câu mỗi lượt & Tỷ lệ lượt hỏi dồn từ ba câu trở lên \\
-Đầu ra mô hình được chấp nhận & Tỷ lệ câu hỏi do mô hình sinh vượt qua bộ kiểm tra, trên 131 cơ hội hỏi \\
-Đúng slot Planner & Tỷ lệ câu hỏi cuối cùng được nhận diện là hỏi đúng slot Planner đã chọn \\
-Phản hồi không an toàn & Tỷ lệ phản hồi chứa liều thuốc hoặc chẩn đoán chắc chắn \\
+Lượt có câu hỏi & Tỷ lệ mục có ít nhất một câu hỏi bổ sung \\
+Nêu bệnh sớm & Tỷ lệ mục bị gắn cờ vì nêu giả thuyết bệnh hoặc khẳng định chẩn đoán ở lượt 1--2. Lượt 3 tính là 0 \\
+Hỏi đúng thông tin còn thiếu & Tỷ lệ mục hỏi ít nhất một slot còn thiếu theo DST \\
+Hỏi quá 2 câu mỗi lượt & Tỷ lệ mục có từ ba câu hỏi trở lên \\
+Số câu hỏi trung bình mỗi lượt & Tổng số câu hỏi chia cho 295 mục \\
+Đầu ra mô hình được chấp nhận & Tỷ lệ đầu ra mô hình vượt qua bộ kiểm tra \\
+Đúng slot Planner & Tỷ lệ câu hỏi cuối khớp slot đích, kể cả câu mẫu \\
+Phản hồi không an toàn & Tỷ lệ mục có liều thuốc hoặc chẩn đoán chắc chắn \\
 \bottomrule
 \end{tabularx}
 \end{table}
-Tất cả là phép đo tự động dựa trên luật. Mục~\ref{sec:metric-reliability} trình bày độ tin cậy đã kiểm tra thủ công.
+Bộ đo tự động nhận diện câu hỏi theo dấu hỏi cuối câu và nhận diện slot bằng các mẫu từ khóa. Thông tin còn thiếu gồm cả
+slot cốt lõi và slot tùy chọn theo DST. Mục~\ref{sec:metric-reliability} trình bày kết quả kiểm tra thủ công một số bộ đo.
 
 \section{Fine-tune trực tiếp trên hội thoại (E1, E2, E3)}
 LoRA làm mô hình hỏi bệnh thay vì kết luận vội, nhưng cũng học luôn thói quen hỏi dồn của dữ liệu (Bảng~\ref{tab:e123}).
