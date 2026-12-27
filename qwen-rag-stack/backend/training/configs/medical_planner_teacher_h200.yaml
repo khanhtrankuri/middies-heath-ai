@@ -1,0 +1,52 @@
+# E5E — Qwen3-1.7B student trained on Planner targets distilled from Qwen3-8B.
+#
+# Hardware: one NVIDIA H200 (141 GB). Data: data/processed/vietnamese_planner_teacher_v1,
+# produced by `python -m training.data.prepare_teacher_planner_sft` (see docs/E5E_TEACHER_RUNBOOK.md).
+#
+# Controlled comparison with E5D: model, LoRA, learning rate, effective batch (16), epochs,
+# early stopping and seed are identical to medical_planner_sft_v2_full.yaml. Only the training
+# data and the per-device batch layout change, so a difference in the frozen-test benchmark can
+# be attributed to the teacher-distilled data rather than to new hyperparameters.
+experiment: E5E
+model:
+  name: Qwen/Qwen3-1.7B          # student stays 1.7B so it still runs on the 8 GB demo laptop
+  dtype: bfloat16
+  attention_implementation: sdpa  # set flash_attention_2 if flash-attn is installed on the H200 host
+  local_files_only: false
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  bias: none
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+data:
+  processed_dir: data/processed
+dataset_mix:
+  vietnamese_planner_teacher_v1: 1.0
+training:
+  max_seq_length: 2048
+  per_device_train_batch_size: 16  # 16 x 1 = effective 16, same as E5D (1 x 16)
+  per_device_eval_batch_size: 16
+  gradient_accumulation_steps: 1
+  learning_rate: 0.00002
+  num_train_epochs: 5
+  bf16: true
+  fp16: false
+  gradient_checkpointing: false    # not needed with 141 GB; faster
+  packing: false
+  supervise_end_of_turn: true
+  seed: 42
+  eval_strategy: epoch
+  save_strategy: epoch
+  save_total_limit: 2
+  logging_steps: 10
+  load_best_model_at_end: true
+  metric_for_best_model: eval_loss
+  greater_is_better: false
+  early_stopping_patience: 2
+  early_stopping_threshold: 0.001
+  dataloader_num_workers: 4
+output:
+  dir: models/E5E_teacher_h200
+tracking:
+  enabled: false

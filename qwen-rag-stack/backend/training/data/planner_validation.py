@@ -26,13 +26,15 @@ def verify_prepared(directory: Path) -> dict:
                 meta = row["metadata"]
                 if meta["split"] != split or meta["system_prompt_version"] != PLANNER_PROMPT_VERSION:
                     raise ValueError("Invalid planner row split or prompt")
-                if meta["label_source"] != "auto_filtered_dataset_question":
+                allowed_labels = ({"auto_filtered_dataset_question", "teacher_validated_question"}
+                                  if manifest.get("version") == "planner-teacher-v1" else {"auto_filtered_dataset_question"})
+                if meta["label_source"] not in allowed_labels:
                     raise ValueError("Unexpected label provenance")
                 if [m["role"] for m in row["messages"]] != ["system", "user", "assistant"]:
                     raise ValueError("Planner SFT must supervise only the final assistant question")
                 if not row["messages"][0]["content"].startswith(PLANNER_SYSTEM_PROMPT):
                     raise ValueError("Training/inference system prompt mismatch")
-                if manifest.get("version") == "planner-sft-v2":
+                if manifest.get("version") in {"planner-sft-v2", "planner-teacher-v1"}:
                     from app.services.dialogue import extract_dialogue_state, select_next_medical_question
                     from app.services.dialogue.prompts import planner_messages
                     from app.services.dialogue.question_generator import resolve_question
@@ -50,7 +52,7 @@ def verify_prepared(directory: Path) -> dict:
                     # from a set) is not a semantic prompt difference.
                     if row["messages"][0] != expected[0] or payload != json.loads(expected[1]["content"]):
                         raise ValueError("E5D prompt parity mismatch")
-                    if meta.get("preparation_version") != "planner-sft-v2" or meta["target_slot"] != decision.slot:
+                    if meta.get("preparation_version") != manifest["version"] or meta["target_slot"] != decision.slot:
                         raise ValueError("E5D target provenance mismatch")
                     if hashlib.sha256(result.text.encode("utf-8")).hexdigest() != meta.get("target_question_sha256"):
                         raise ValueError("E5D target question hash mismatch")

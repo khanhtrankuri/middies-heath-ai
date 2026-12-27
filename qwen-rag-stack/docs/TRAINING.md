@@ -1,5 +1,10 @@
 # Huấn luyện Qwen3 LoRA cho hỏi bệnh tiếng Việt
 
+## E5E — chưng cất từ Qwen3-8B (chưa chạy)
+
+[Runbook H200](E5E_TEACHER_RUNBOOK.md): Qwen3-8B diễn đạt câu hỏi cho mọi cơ hội hỏi mà câu gốc của dataset
+không đạt validator; học sinh Qwen3-1.7B dùng cùng LoRA và siêu tham số với E5D. Chưa có kết quả.
+
 ## E5D — dữ liệu v2 và giám sát kết thúc lượt
 
 [Runbook](E5D_RUNBOOK.md) và [báo cáo thực chạy](E5D_FULL_RESULTS_20261104.md) mô tả E5D riêng biệt.

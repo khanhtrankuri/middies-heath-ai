@@ -350,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--backend", choices=("hf", "guided", "planner", "reference"), required=True)
-    parser.add_argument("--experiment", choices=("E1", "E2", "E3", "E4", "E5A", "E5B", "E5C", "E5D"))
+    parser.add_argument("--experiment", choices=("E1", "E2", "E3", "E4", "E5A", "E5B", "E5C", "E5D", "E5E"))
     parser.add_argument("--run-name", required=True)
     parser.add_argument("--test-file", type=Path, default=DEFAULT_TEST)
     parser.add_argument("--behavior-cases", type=Path, default=DEFAULT_BEHAVIOR)
@@ -364,9 +364,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--local-files-only", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=Path("reports/benchmark"))
     args = parser.parse_args(argv)
-    if args.experiment in {"E5A", "E5B", "E5C", "E5D"}:
+    if args.experiment in {"E5A", "E5B", "E5C", "E5D", "E5E"}:
         if args.backend != "guided" or (args.experiment == "E5A" and args.adapter) or (args.experiment != "E5A" and not args.adapter):
-            parser.error("E5A requires guided base; E5B/E5C require guided with an explicit adapter")
+            parser.error("E5A requires guided base; E5B-E5E require guided with an explicit adapter")
     if min(args.batch_size, args.conversations, args.max_turn) < 1:
         parser.error("Batch size, conversations and max turn must be positive")
     target = args.output_dir / args.run_name
