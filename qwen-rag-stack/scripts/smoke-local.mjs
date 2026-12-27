@@ -7,7 +7,9 @@ const page = await request(frontend);
 assert.equal(page.status, 200);
 assert.match(await page.text(), /Meddies Health AI/);
 const ready = await request(`${backend}/ready`);
-assert.deepEqual(await ready.json(), { api: true, model: true, rag: false }, "Run backend:demo before this check");
+const readiness = await ready.json();
+assert.deepEqual({ api: readiness.api, model: readiness.model, rag: readiness.rag }, { api: true, model: true, rag: false }, "Run backend:demo before this check");
+assert.equal(readiness.model_identity.provider, "StubProvider");
 
 const post = (messages) => request(`${backend}/api/v1/consultation`, {
   method: "POST",

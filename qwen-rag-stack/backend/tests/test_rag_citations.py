@@ -48,3 +48,19 @@ def test_citation_marker_validation_and_safe_append() -> None:
 
     assert cited_source_ids(answer) == {"S1"}
     assert ensure_at_least_one_citation("Already cited [S1].", citations).count("[S1]") == 1
+
+
+def test_small_model_citation_variants_are_normalized() -> None:
+    from app.services.rag.citations import normalize_citation_markers, remove_unknown_citations
+
+    answer = "A [Source S1]. B [nguồn S2]. C [S1, S3]. D [Ref: s4]. E (theo [S2])."
+    assert normalize_citation_markers(answer) == "A [S1]. B [S2]. C [S1][S3]. D [S4]. E (theo [S2])."
+    assert cited_source_ids(answer) == {"S1", "S2", "S3", "S4"}
+
+    class Known:
+        def __init__(self, citation_id: str) -> None:
+            self.citation_id = citation_id
+
+    cleaned = remove_unknown_citations(answer, [Known("S1"), Known("S2")])
+    assert "[S3]" not in cleaned and "[S4]" not in cleaned and "Source" not in cleaned
+    assert "[S1]" in cleaned and "[S2]" in cleaned

@@ -57,8 +57,22 @@ def format_grounding_context(chunks: Sequence[RetrievedChunk]) -> str:
     return "\n\n".join(blocks)
 
 
+_CITATION_GROUP = re.compile(
+    r"\[\s*(?:(?:source|nguồn|nguon|ref)\s*:?\s*)?(S\d+(?:\s*[,;]\s*(?:(?:source|nguồn|nguon)\s*:?\s*)?S\d+)*)\s*\]",
+    re.I,
+)
+
+
+def normalize_citation_markers(answer: str) -> str:
+    """Rewrite small-model variants ("[Source S1]", "[S1, S2]") to the canonical "[S1][S2]"."""
+    return _CITATION_GROUP.sub(
+        lambda match: "".join(f"[{item.upper()}]" for item in re.findall(r"S\d+", match[1], flags=re.I)),
+        answer,
+    )
+
+
 def cited_source_ids(answer: str) -> set[str]:
-    return {match.upper() for match in re.findall(r"\[(S\d+)\]", answer, flags=re.I)}
+    return {match.upper() for match in re.findall(r"\[(S\d+)\]", normalize_citation_markers(answer), flags=re.I)}
 
 
 def remove_unknown_citations(answer: str, citations: Sequence[Citation]) -> str:
@@ -66,7 +80,7 @@ def remove_unknown_citations(answer: str, citations: Sequence[Citation]) -> str:
     return re.sub(
         r"\[(S\d+)\]",
         lambda match: f"[{match[1].upper()}]" if match[1].upper() in valid else "",
-        answer,
+        normalize_citation_markers(answer),
         flags=re.I,
     ).strip()
 

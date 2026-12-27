@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -29,9 +30,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--index", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--cache-dir", type=Path)
+    parser.add_argument("--local-files-only", action="store_true")
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError("Report exists")
+    if args.cache_dir:
+        os.environ["SENTENCE_TRANSFORMERS_HOME"] = str(args.cache_dir.resolve())
+    if args.local_files_only:
+        os.environ.update(MEDDIES_LOCAL_FILES_ONLY="true", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     result = asyncio.run(check(args.index))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

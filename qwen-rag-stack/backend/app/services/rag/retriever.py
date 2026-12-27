@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import unicodedata
 from collections import defaultdict
 from collections.abc import Sequence
 
@@ -23,6 +25,76 @@ def reciprocal_rank_fusion(
     return sorted(fused, key=lambda item: (-item.score, item.chunk_id))[:top_k]
 
 
+# Each source-checked card carries a developer-written Vietnamese topic line, e.g.
+# "Nhãn chủ đề tiếng Việt (...): sốt xuất huyết Dengue." It is not part of the source text.
+_TOPIC_LINE = re.compile(r"Nhãn chủ đề tiếng Việt[^:\n]*:\s*([^\n]+)")
+# Worth one top rank in a single RRF list (1/61), so a named topic can overtake a generic card
+# without outranking a chunk that both retrievers already agree on.
+TOPIC_BONUS = 1.0 / 61
+
+
+def _fold(text: str) -> str:
+    normalized = unicodedata.normalize("NFD", text.casefold().replace("đ", "d"))
+    return " ".join("".join(c for c in normalized if unicodedata.category(c) != "Mn").split())
+
+
+def topic_labels(chunks: Sequence) -> dict[str, list[str]]:
+    """source_id -> folded Vietnamese topic labels of at least 3 characters."""
+    labels: dict[str, list[str]] = defaultdict(list)
+    for chunk in chunks:
+        match = _TOPIC_LINE.search(chunk.text)
+        if not match or not chunk.metadata.source_id:
+            continue
+        for label in re.split(r"[,;/()]", match.group(1)):
+            folded = _fold(label).strip(" .")
+            if len(folded) >= 3 and folded not in labels[chunk.metadata.source_id]:
+                labels[chunk.metadata.source_id].append(folded)
+    return dict(labels)
+
+
+def _named_span(label: str, folded_question: str) -> int:
+    """Characters of the longest run of label words named in the question, or 0.
+
+    A partial run must be at least two words: "sốt xuất huyết Dengue" is named by
+    "sốt xuất huyết", but a one-word fragment like "viêm" names nothing.
+    """
+    words = label.split()
+    for size in range(len(words), 0, -1):
+        if size < len(words) and size < 2:
+            break
+        for start in range(len(words) - size + 1):
+            phrase = " ".join(words[start:start + size])
+            if re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", folded_question):
+                return len(phrase)
+    return 0
+
+
+def boost_named_topic(
+    question: str, chunks: Sequence[RetrievedChunk], labels: dict[str, list[str]]
+) -> list[RetrievedChunk]:
+    """Boost the card whose topic label is the longest phrase named in the question.
+
+    "sốt xuất huyết có dấu hiệu nào" names both "sốt" (fever card) and "sốt xuất huyết"
+    (dengue card); only the longest match is boosted.
+    """
+    folded = _fold(question)
+    best, winners = 0, set()
+    for source_id, names in labels.items():
+        for name in names:
+            matched = _named_span(name, folded)
+            if matched > best:
+                best, winners = matched, {source_id}
+            elif matched and matched == best:
+                winners.add(source_id)
+    if not winners:
+        return list(chunks)
+    boosted = [
+        chunk.model_copy(update={"score": chunk.score + TOPIC_BONUS}) if chunk.metadata.source_id in winners else chunk
+        for chunk in chunks
+    ]
+    return sorted(boosted, key=lambda item: (-item.score, item.chunk_id))
+
+
 class Retriever:
     def __init__(
         self,
@@ -36,6 +108,7 @@ class Retriever:
         self.reranker = reranker
         chunks = getattr(vector_store, "chunks", [])
         self.sparse_retriever = sparse_retriever or BM25Retriever(chunks)
+        self.topic_labels = topic_labels(chunks)
 
     def retrieve(
         self,
@@ -61,5 +134,7 @@ class Retriever:
             if sparse:
                 rankings.append(sparse)
         fused = reciprocal_rank_fusion(rankings, top_k=fusion_k)
+        # The first query is the user's own question; later ones add patient context.
+        fused = boost_named_topic(normalized_queries[0], fused, self.topic_labels)
         # Follow-up messages may only say "2 days"; include patient context in reranking.
         return self.reranker.rerank("\n".join(normalized_queries), fused, final_k)

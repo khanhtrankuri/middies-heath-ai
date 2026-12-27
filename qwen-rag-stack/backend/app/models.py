@@ -113,3 +113,4 @@ class ReadyResponse(BaseModel):
     api: bool
     model: bool
     rag: bool
+    model_identity: dict[str, Any] = Field(default_factory=dict)

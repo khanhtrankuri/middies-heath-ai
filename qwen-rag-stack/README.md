@@ -1,5 +1,14 @@
 # Middies Health AI — Qwen/RAG implementation
 
+Đây là frontend/backend chính của luồng nghiên cứu. [Runbook E5D](docs/E5D_RUNBOOK.md)
+ghi các lệnh tái lập; [báo cáo 03–04/11/2026](docs/E5D_FULL_RESULTS_20261104.md) phân biệt kiểm thử,
+pilot GPU, benchmark tự động và những phần chưa có đánh giá bác sĩ.
+
+`MEDDIES_MODEL_PATH=` chọn Qwen3-1.7B Base (E5A). Adapter thiếu sẽ trả lỗi, không chuyển model.
+Planner dùng greedy decoding, tối đa 160 token, repetition penalty 1.0, giống benchmark.
+UI hiển thị model từ `/ready`, nguồn câu hỏi model/template, thông tin người dùng đã cung cấp,
+nút dừng khi không biết và phiên lưu tạm trong `sessionStorage` của tab (8 giờ).
+
 > Đây là **ứng dụng độc lập** được bảo toàn từ các nhánh `feat/initial-project` và `claude/youthful-meitner-0kodvk` sau khi merge vào `main`. Ứng dụng Gemini API nằm tại [thư mục gốc](../README.md). Hai ứng dụng **không dùng chung backend, dependencies hoặc model**.
 
 ## Mục đích và giới hạn

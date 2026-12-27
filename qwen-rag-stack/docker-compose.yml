@@ -1,0 +1,121 @@
+# MedAI full web stack: Caddy (HTTPS) -> Vinext web + FastAPI/Qwen backend.
+#   cp .env.docker.example .env.docker   # then edit the domain and secrets
+#   docker compose --env-file .env.docker up -d --build
+# GPU: add -f docker-compose.gpu.yml. Details: deploy/DOCKER.md.
+
+name: medai
+
+services:
+  backend:
+    build:
+      context: ./backend
+      args:
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    image: medai-backend:${MEDAI_TAG:-latest}
+    restart: unless-stopped
+    env_file:
+      - ./backend/configs/local-baseline.env
+    environment:
+      # Same origin as the site, so the browser never needs CORS.
+      MEDDIES_CORS_ORIGINS: https://${MEDDIES_DOMAIN:-localhost}
+      MEDDIES_LOCAL_FILES_ONLY: ${MEDDIES_LOCAL_FILES_ONLY:-false}
+      MEDDIES_MODEL_PROVIDER: ${MEDDIES_MODEL_PROVIDER:-transformers}
+      MEDDIES_BASE_MODEL: ${MEDDIES_BASE_MODEL:-Qwen/Qwen3-1.7B}
+      MEDDIES_MODEL_DTYPE: ${MEDDIES_MODEL_DTYPE:-bfloat16}
+      # Empty = E5A Base. For a LoRA adapter, mount it under /srv/backend/models
+      # and set e.g. models/E5D_tuned_20261104/<adapter-dir>.
+      MEDDIES_MODEL_PATH: ${MEDDIES_MODEL_PATH:-}
+      MEDDIES_RAG_ENABLED: ${MEDDIES_RAG_ENABLED:-true}
+      MEDDIES_API_AUTH_MODE: ${MEDDIES_API_AUTH_MODE:-disabled}
+      MEDDIES_JWT_SECRET: ${MEDDIES_JWT_SECRET:-}
+      MEDDIES_CRISIS_LINE: ${MEDDIES_CRISIS_LINE:-}
+      MEDDIES_ALLOW_TEMPLATE_FALLBACK: ${MEDDIES_ALLOW_TEMPLATE_FALLBACK:-false}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      TRANSFORMERS_OFFLINE: ${HF_HUB_OFFLINE:-0}
+    volumes:
+      # Hugging Face cache: Qwen3 + BGE-M3 download once (~6 GB) and persist.
+      # HF_CACHE_DIR may point at an existing host cache (e.g. ~/.cache/huggingface).
+      - ${HF_CACHE_DIR:-hf-cache}:/models/hf
+      # Optional fine-tuned adapters from the repo (read-only).
+      - ./backend/models:/srv/backend/models:ro
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        NEXT_PUBLIC_MEDDIES_API_URL: /
+    image: medai-web:${MEDAI_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      MEDDIES_AUTH_MODE: disabled
+    expose:
+      - "3000"
+
+  edge:
+    build:
+      context: .
+      target: edge
+    image: medai-edge:${MEDAI_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+      web:
+        condition: service_started
+    environment:
+      MEDDIES_DOMAIN: ${MEDDIES_DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+      MEDDIES_ADMIN_CIDRS: ${MEDDIES_ADMIN_CIDRS:-127.0.0.1/32 ::1/128}
+      # Backend outside Docker (e.g. the conda env on the GPU host):
+      # MEDDIES_API_UPSTREAM=host.docker.internal:<port>, then `up --no-deps web edge`.
+      MEDDIES_API_UPSTREAM: ${MEDDIES_API_UPSTREAM:-backend:8000}
+      MEDDIES_WEB_UPSTREAM: web:3000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+      - caddy-logs:/var/log/caddy
+
+  # Optional public URL without a server/domain: a Cloudflare quick tunnel to the
+  # edge proxy. Start with --profile tunnel; the https://*.trycloudflare.com URL
+  # appears in `docker compose logs tunnel` and changes on every restart.
+  tunnel:
+    image: cloudflare/cloudflared:2026.10.0
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    depends_on:
+      - edge
+    # Caddy only serves MEDDIES_DOMAIN, so present that host (and SNI) upstream.
+    # The edge certificate is Caddy's internal one for that name; TLS from the
+    # visitor to Cloudflare is Cloudflare's.
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --url
+      - https://edge:443
+      - --http-host-header
+      - ${MEDDIES_DOMAIN:-localhost}
+      - --origin-server-name
+      - ${MEDDIES_DOMAIN:-localhost}
+      - --no-tls-verify
+
+volumes:
+  hf-cache:
+  caddy-data:
+  caddy-config:
+  caddy-logs:

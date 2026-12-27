@@ -123,3 +123,38 @@ def test_question_topics_detect_slots():
     topics = question_topics("Cơn đau bắt đầu từ khi nào? Bạn có dị ứng thuốc gì không?")
     assert topics.slots == {"timing", "allergies"}
     assert question_topics("Tôi hiểu rồi.").slots == set()
+
+
+def test_worry_phrases_do_not_stop_the_interview():
+    # "không biết / không rõ / không nhớ" as worry or as information, not as a refusal.
+    for text in (
+        "Dạo gần đây tôi hay bị đau bụng âm ỉ, đầy hơi và buồn nôn sau khi ăn. Không biết tôi có bị làm sao không ạ?",
+        "Em bị đau bụng từ hôm qua, em không rõ đây là bệnh gì ạ?",
+        "Tôi đau bụng, không biết có sao không?",
+    ):
+        state = extract_dialogue_state([user(text)])
+        assert state.chief_complaint == "đau bụng" and not state.unable_to_continue
+        assert state.conversation_status == "COLLECTING"
+    state = extract_dialogue_state([
+        user("Tôi bị đau bụng"), assistant("Bạn đau từ khi nào?"),
+        user("Tôi cũng không nhớ chính xác nữa, nhưng chắc cũng gần một năm nay rồi, nó cứ âm ỉ suốt"),
+    ])
+    assert not state.unable_to_continue
+    state = extract_dialogue_state([
+        user("Tôi bị đau bụng từ hôm qua"), assistant("Bạn đau ở đâu?"), user("Không biết có nặng không bác sĩ?"),
+    ])
+    assert not state.unable_to_continue
+
+
+def test_bare_unknown_answers_and_stop_requests_still_stop():
+    for answer in ("Tôi không biết", "Dạ em cũng không rõ lắm ạ", "Em không nhớ rõ nữa ạ",
+                   "Tôi không biết và muốn dừng lại.", "Đừng hỏi nữa", "Tôi không muốn trả lời"):
+        state = extract_dialogue_state([user("Tôi bị đau bụng từ hôm qua"), assistant("Bạn đau ở đâu?"), user(answer)])
+        assert state.unable_to_continue, answer
+    # A stop request counts even without a preceding question; a bare "không biết" does not.
+    assert extract_dialogue_state([user("Tôi đau bụng nhưng không muốn trả lời thêm gì đâu, tôi muốn dừng")]).unable_to_continue
+    assert not extract_dialogue_state([user("Tôi đau bụng mà không biết bị gì")]).unable_to_continue
+    # "dừng lại" inside a symptom description is not a stop request.
+    assert not extract_dialogue_state([
+        user("Tôi bị ho ba ngày nay, cơn ho kéo dài không dừng lại được, nhất là về đêm, kèm theo đau họng nhẹ")
+    ]).unable_to_continue

@@ -99,6 +99,30 @@ def test_offset_masking_handles_context_sensitive_multiturn_template() -> None:
         assert encoded["labels"][start : start + len(content)] == [-100] * len(content)
 
 
+def test_e5d_masks_user_and_headers_but_supervises_native_turn_end():
+    tokenizer = OffsetChatTokenizer()
+    tokenizer.eos_token = "|"
+    messages = [{"role": "user", "content": "PATIENT"}, {"role": "assistant", "content": "QUESTION"},
+                {"role": "user", "content": "ANSWER"}, {"role": "assistant", "content": "NEXT"}]
+    old = tokenize_with_assistant_only_loss(tokenizer, messages, max_length=512)
+    new = tokenize_with_assistant_only_loss(tokenizer, messages, max_length=512, supervise_end_of_turn=True)
+    rendered = "".join(chr(token) for token in new["input_ids"])
+    supervised = "".join(chr(label) for label in new["labels"] if label != -100)
+    assert supervised == "QUESTION|NEXT|"
+    assert "".join(chr(label) for label in old["labels"] if label != -100) == "QUESTIONNEXT"
+    user_end = rendered.index("PATIENT") + len("PATIENT")
+    assert new["labels"][user_end] == -100
+
+
+def test_e5d_refuses_a_template_without_an_adjacent_turn_terminator():
+    import pytest
+    tokenizer = OffsetChatTokenizer()
+    tokenizer.eos_token = "<missing>"
+    with pytest.raises(ValueError, match="end-of-turn"):
+        tokenize_with_assistant_only_loss(tokenizer, [{"role": "user", "content": "u"},
+            {"role": "assistant", "content": "a"}], max_length=128, supervise_end_of_turn=True)
+
+
 def test_truncation_rejects_chat_without_assistant_tokens() -> None:
     tokenizer = FakeChatTokenizer()
     try:

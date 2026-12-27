@@ -58,6 +58,8 @@ export type Assessment = {
   uncertainty: string;
   next_action: string;
   disclaimer: string;
+  method?: string;
+  knowledge_provenance?: { source: string; version: string; clinical_review: string };
 };
 
 export type ConsultationResponse = {
@@ -78,6 +80,42 @@ export type ConsultationResponse = {
   limitations?: string[];
   disclaimer: string;
 };
+
+export type ChatMessage = { id: number; role: "assistant" | "user"; text: string; failed?: boolean; result?: ConsultationResponse };
+export type ConversationSnapshot = { version: 1; savedAt: number; messages: ChatMessage[]; urgent: boolean };
+export const CONVERSATION_STORAGE_KEY = "meddies.consultation.v1";
+
+/** Tab-local recovery only. Never send a restored turn without user action. */
+export function restoreConversation(raw: string | null, now = Date.now()): ConversationSnapshot | null {
+  if (!raw || raw.length > 500000) return null;
+  try {
+    const value = JSON.parse(raw) as ConversationSnapshot;
+    if (value.version !== 1 || !Number.isFinite(value.savedAt) || now < value.savedAt || now - value.savedAt > 8 * 3600000
+        || typeof value.urgent !== "boolean" || !validMessages(value.messages)) return null;
+    return value;
+  } catch { return null; }
+}
+
+/** Shape check for stored transcripts: only successful user/assistant turns with unique ids. */
+export function validMessages(messages: unknown): messages is ChatMessage[] {
+  if (!Array.isArray(messages) || !messages.length || messages.length > MAX_HISTORY_MESSAGES + 2) return false;
+  const list = messages as ChatMessage[];
+  if (list.some((m) => !m || typeof m !== "object" || !Number.isSafeInteger(m.id) || m.id < 1 || !["user", "assistant"].includes(m.role)
+      || typeof m.text !== "string" || m.text.length > 16000 || m.failed)) return false;
+  return new Set(list.map((m) => m.id)).size === list.length;
+}
+
+export function quickReplies(result: ConsultationResponse | null): string[] {
+  if (result?.action !== "ASK_MORE") return [];
+  return result.next_question?.slot === "timing" ? ["Dưới 24 giờ", "Khoảng 1–3 ngày", "Trên 3 ngày"] : [];
+}
+
+export function modelLabel(identity: ConsultationResponse["model_identity"]): string {
+  if (identity?.provider === "StubProvider" || identity?.provider === "stub") return "Demo: không dùng Qwen";
+  if (!identity?.loaded || !identity.base_model) return "Mô hình chưa được xác nhận";
+  const adapter = identity.adapter?.replaceAll("\\", "/").split("/").slice(-2).join("/");
+  return `${identity.base_model} · ${adapter ? `LoRA ${adapter}` : "Base E5A"}`;
+}
 
 export const CARE_LEVEL_LABEL: Record<CandidateCondition["care_level"], string> = {
   routine: "Theo dõi / khám khi cần",
@@ -116,6 +154,8 @@ const COMBINED: [RegExp, string[]][] = [
   [/(?:\bso sinh\b|\bnewborn\b|\b\d{1,2} (?:ngay|tuan) tuoi\b|\b(?:be|con|chau|em be)(?: \w+)? \d{1,2} (?:ngay|tuan)\b|\b[0-2] thang tuoi\b|\b(?:be|con|chau)(?: \w+)? [0-2] thang\b|\b\d{1,2} (?:days?|weeks?) old\b|\b[0-2] months? old\b)/g, ["sot", "fever", "bo bu", "refusing to feed"]],
   [/\b(?:cung co|co cung|gay cung|stiff neck)\b/g, ["sot", "fever", "non", "vomiting", "dau dau du doi", "severe headache"]],
   [/\b(?:di ung|noi me day|me day|allergic|hives)\b/g, ["sung moi", "sung mat", "sung mi mat", "swollen lips", "face swelling", "choang", "tut huyet ap"]],
+  // Stroke signs split by other words ("đột ngột yếu tay chân bên trái, nói khó"); same rule as backend/app/triage.py.
+  [/\b(?:dot ngot|dot nhien|tu nhien|bong nhien|suddenly)\b/g, ["yeu tay", "yeu chan", "yeu nua nguoi", "yeu mot ben", "te liet", "noi kho", "noi ngong", "meo mieng", "lech mieng"]],
 ];
 const EDU_PREFIX = /^(?:(?:toi muon biet|toi can biet|cho toi biet|hay|vui long|xin)\s+)?/;
 const EDU_START = new RegExp(EDU_PREFIX.source + /(?:giai thich|thong tin ve|nguyen nhan (?:cua|gay)|trieu chung|dau hieu|bieu hien|liet ke (?:cac )?(?:trieu chung|dau hieu|nguyen nhan)|what (?:is|are|causes)|tell me about|explain)\b/.source);
@@ -126,6 +166,11 @@ function fold(value: string, strip = true): string {
   const collapsed = value.toLowerCase().replaceAll("đ", "d").normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
   return strip ? collapsed.trim() : collapsed;
 }
+
+const SELF_HARM_NEEDLES = new Set(SELF_HARM_PHRASES.map((phrase) => fold(phrase)));
+const PREVENTION_BEFORE = /\b(?:phong|phong ngua|phong tranh|de phong|tranh)(?: bi)?\s*$/;
+const DISTANT_PAST = /\b(?:nam ngoai|nam truoc|(?:\d+|vai|may|nhieu) (?:nam|thang) truoc|truoc day|hoi nho|ngay xua|tung)\b/;
+const RESOLVED_AFTER = /\b(?:gio|hien|hien tai|bay gio|nay)\s+(?:da\s+)?(?:khoe|on|khoi|binh thuong|het)\b|\bda (?:khoi|khoe lai|het han)\b/;
 
 function isInformationQuestion(text: string): boolean {
   const body = fold(text).replace(/[\s?？.]+$/, "");
@@ -141,7 +186,11 @@ function affirmed(needle: string, prefix: string, suffix: string): boolean {
   if (needle === "muon chet" && IDIOM_BEFORE_DIE.test(prefix)) return false;
   const clause = (prefix.split(/\b(?:va|nhung|ma|tuy nhien|bay gio|hien tai|luc nay|and|but|however|now)\b|[,.;!?\n]/).at(-1) ?? "")
     .replace(/\b(?:khong (?:chi|het|giam)|not only)\b/g, "");
-  return !/\b(?:khong|chua|ko|no|not|without|deny|denies)\b(?:\s+\w+){0,4}\s*$/.test(clause);
+  if (/\b(?:khong|chua|ko|no|not|without|deny|denies)\b(?:\s+\w+){0,4}\s*$/.test(clause)) return false;
+  if (SELF_HARM_NEEDLES.has(needle)) return true;
+  // Same rules as backend/app/triage.py: prevention wording, or a distant episode the user says is resolved.
+  if (PREVENTION_BEFORE.test(prefix)) return false;
+  return !(DISTANT_PAST.test(clause) && RESOLVED_AFTER.test(suffix));
 }
 
 function phrasePresent(text: string, phrase: string): boolean {

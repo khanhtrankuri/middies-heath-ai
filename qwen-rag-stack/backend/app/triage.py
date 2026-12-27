@@ -78,6 +78,11 @@ COMBINED_RED_FLAGS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         r"\b(?:di ung|noi me day|me day|allergic|hives)\b",
         ("sung moi", "sung mat", "sung mi mat", "swollen lips", "face swelling", "choang", "tut huyet ap"),
     ),
+    (
+        "yếu liệt hoặc nói khó đột ngột (dấu hiệu đột quỵ)",
+        r"\b(?:dot ngot|dot nhien|tu nhien|bong nhien|suddenly)\b",
+        ("yeu tay", "yeu chan", "yeu nua nguoi", "yeu mot ben", "te liet", "noi kho", "noi ngong", "meo mieng", "lech mieng"),
+    ),
 )
 
 # "đau bụng muốn chết" is an idiom for intensity; "đau khổ muốn chết" is not.
@@ -89,6 +94,19 @@ def _fold(value: str, strip: bool = True) -> str:
     without_marks = "".join(char for char in normalized if unicodedata.category(char) != "Mn")
     collapsed = re.sub(r"\s+", " ", without_marks)
     return collapsed.strip() if strip else collapsed
+
+
+_SELF_HARM_NEEDLES = frozenset(_fold(phrase) for phrase in RED_FLAGS[SELF_HARM_FLAG])
+# Folded text. Prevention wording directly before the symptom ("phòng ngất", "tránh bị co giật").
+_PREVENTION_BEFORE = r"\b(?:phong|phong ngua|phong tranh|de phong|tranh)(?: bi)?\s*$"
+# Distant past in the same clause, and an explicit recovery later in the message.
+_DISTANT_PAST = (
+    r"\b(?:nam ngoai|nam truoc|(?:\d+|vai|may|nhieu) (?:nam|thang) truoc|truoc day|hoi nho|ngay xua|tung)\b"
+)
+_RESOLVED_AFTER = (
+    r"\b(?:gio|hien|hien tai|bay gio|nay)\s+(?:da\s+)?(?:khoe|on|khoi|binh thuong|het)\b"
+    r"|\bda (?:khoi|khoe lai|het han)\b"
+)
 
 
 def _lower(value: str) -> str:
@@ -136,7 +154,16 @@ def _affirmed(needle: str, prefix: str, suffix: str) -> bool:
     clause = re.split(r"\b(?:va|nhung|ma|tuy nhien|bay gio|hien tai|luc nay|and|but|however|now)\b|[,.;!?\n]", prefix)[-1]
     # "không chỉ", "không hết", "không giảm" do not deny the symptom.
     clause = re.sub(r"\b(?:khong (?:chi|het|giam)|not only)\b", "", clause)
-    return not re.search(r"\b(?:khong|chua|ko|no|not|without|deny|denies)\b(?:\s+\w+){0,4}\s*$", clause)
+    if re.search(r"\b(?:khong|chua|ko|no|not|without|deny|denies)\b(?:\s+\w+){0,4}\s*$", clause):
+        return False
+    if needle in _SELF_HARM_NEEDLES:
+        return True
+    # "cách phòng ngất" asks about prevention, not a current symptom.
+    if re.search(_PREVENTION_BEFORE, prefix):
+        return False
+    # A distant, resolved episode ("năm ngoái từng bị ngất, giờ đã khỏe") is history.
+    # Both markers are required: "hôm qua tôi bị ngất" still escalates.
+    return not (re.search(_DISTANT_PAST, clause) and re.search(_RESOLVED_AFTER, suffix))
 
 
 def symptom_present(text: str, phrase: str) -> bool:

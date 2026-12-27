@@ -96,7 +96,8 @@ hoặc khi người dùng yêu cầu kết luận và đã có thời gian + ≥
 | `emergency_flags`, `limitations` | Cờ nguy hiểm đã khớp; giới hạn của kết quả |
 
 Lỗi: model chưa sẵn sàng / timeout → `503` (không tạo câu trả lời giả); lỗi kiểu dữ liệu → `422`;
-giới hạn kích thước/tốc độ giữ nguyên middleware hiện có (`request_limits.py`).
+giới hạn kích thước/tốc độ theo IP ở `request_limits.py`; Request-ID, JWT/RBAC, phạm vi bệnh nhân,
+Idempotency-Key và hạn mức theo bệnh nhân ở `security.py` (xem `deploy/README.md`) → `401`/`403`/`409`/`422`/`429`.
 
 ### Định dạng prompt cho nhánh hỏi thêm
 

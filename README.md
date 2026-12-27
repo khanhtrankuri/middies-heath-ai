@@ -6,6 +6,10 @@ Middies Health AI is a research-stage Vietnamese medical information and symptom
 
 ## Choose an implementation
 
+**Luồng nghiên cứu chính:** dùng `qwen-rag-stack/app` (Next.js/Vinext) và FastAPI tại
+`qwen-rag-stack/backend`, với Qwen3-1.7B. Ứng dụng Gemini ở thư mục gốc là bản tham khảo lịch sử.
+Xem [runbook E5D](qwen-rag-stack/docs/E5D_RUNBOOK.md) và [kết quả thực chạy](qwen-rag-stack/docs/E5D_FULL_RESULTS_20261104.md).
+
 | | Gemini API application (repository root) | Local Qwen + RAG application (`qwen-rag-stack/`) |
 |---|---|---|
 | Frontend | React 19, Vite 6, TypeScript | Next.js/Vinext, React |

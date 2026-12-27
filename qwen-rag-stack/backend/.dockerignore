@@ -1,0 +1,17 @@
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+!.env.example
+.pytest_cache
+.pytest-cache*
+models
+reports
+tests
+evals
+scripts
+data/processed
+data/knowledge
+data/reference_starter
+*.log
+wandb

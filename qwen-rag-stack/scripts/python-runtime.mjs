@@ -29,6 +29,7 @@ export function resolvePython(env) {
     env.VIRTUAL_ENV && envPython(env.VIRTUAL_ENV),
     env.CONDA_PREFIX && join(env.CONDA_PREFIX, windows ? "python.exe" : "bin/python"),
     envPython(join(root, ".venv")), envPython(join(root, ".venv-4060")),
+    envPython(join(root, "..", ".venv")), envPython(join(root, "..", ".venv-4060")),
   ].filter(Boolean);
   for (const candidate of candidates) {
     if (!existsSync(candidate)) continue;

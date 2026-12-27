@@ -1,0 +1,113 @@
+\chapter{Cơ sở lý thuyết}
+\label{chap:background}
+
+\section{Mô hình ngôn ngữ lớn và Qwen3}
+Mô hình ngôn ngữ lớn (LLM) dựa trên kiến trúc Transformer~\cite{vaswani2017}, học dự đoán token kế tiếp trên lượng văn
+bản lớn. Đồ án dùng Qwen3-1.7B~\cite{qwen3}, một mô hình mã nguồn mở đa ngôn ngữ có hỗ trợ tiếng Việt. Kích thước 1,7 tỷ
+tham số cho phép huấn luyện và suy luận trên GPU 8 GB.
+
+Khi sinh văn bản, mô hình tính phân phối xác suất cho token kế tiếp. Các \emph{tham số sinh} quyết định cách chọn token
+từ phân phối đó: \emph{temperature} điều chỉnh độ ngẫu nhiên (0 là luôn chọn token có xác suất cao nhất, gọi là greedy),
+\emph{top-p} chỉ lấy mẫu trong nhóm token chiếm tỷ lệ xác suất p cao nhất, và \emph{repetition penalty} giảm xác suất của
+token đã xuất hiện. Các tham số này không thay đổi kiến thức của mô hình; Mục~\ref{sec:decoding} đo ảnh hưởng của chúng.
+
+\section{Fine-tune hiệu quả tham số với LoRA}
+LoRA~\cite{lora} đóng băng trọng số gốc $W_0$ và chỉ học một cặp ma trận hạng thấp $B$ và $A$ cho mỗi lớp được chọn.
+Đầu ra của lớp trở thành:
+\begin{equation}
+  h = W_0 x + \frac{\alpha}{r}\, B A x, \qquad B \in \mathbb{R}^{d\times r},\; A \in \mathbb{R}^{r\times k},\; r \ll \min(d,k)
+  \label{eq:lora}
+\end{equation}
+trong đó $r$ là hạng và $\alpha$ là hệ số tỷ lệ (Hình~\ref{fig:lora}). Với $r = 16$ trên bảy loại phép chiếu của Qwen3-1.7B, số tham số huấn
+luyện là \num{17432576}, khoảng 1\% mô hình. Tỷ số $\alpha/r$ quyết định độ mạnh của adapter; Chương~\ref{chap:eval}
+cho thấy việc giảm tỷ số này sau huấn luyện ảnh hưởng lớn đến kết quả.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small, >={Stealth[length=2mm]},
+  frozen/.style={draw,fill=blue!8,minimum width=2.6cm,minimum height=2.6cm,align=center},
+  lowA/.style={draw,fill=orange!20,trapezium,trapezium angle=70,shape border rotate=180,minimum width=2.6cm,minimum height=0.9cm,align=center},
+  lowB/.style={draw,fill=orange!20,trapezium,trapezium angle=70,minimum width=2.6cm,minimum height=0.9cm,align=center}]
+  \node (x) at (0,0) {$x \in \mathbb{R}^{k}$};
+  \node[frozen] (w) at (-2.2,2.4) {$W_0 \in \mathbb{R}^{d\times k}$\\[2pt]\scriptsize đóng băng};
+  \node[lowA] (a) at (2.2,1.5) {$A \in \mathbb{R}^{r\times k}$};
+  \node[lowB] (b) at (2.2,3.3) {$B \in \mathbb{R}^{d\times r}$};
+  \node[draw,circle,inner sep=1pt] (plus) at (0,5) {$+$};
+  \node (h) at (0,6) {$h = W_0x + \tfrac{\alpha}{r}BAx$};
+  \draw[->] (x) -| (w.south);
+  \draw[->] (x) -| (a.south);
+  \draw[->] (a) -- node[right,font=\scriptsize]{hạng $r$} (b);
+  \draw[->] (w.north) |- (plus);
+  \draw[->] (b.north) |- node[pos=0.25,right,font=\scriptsize]{$\times\,\alpha/r$} (plus);
+  \draw[->] (plus) -- (h);
+  \node[font=\scriptsize,align=center,text=orange!60!black] at (4.6,2.4) {chỉ $A$, $B$\\được huấn luyện};
+\end{tikzpicture}
+\caption{Cơ chế LoRA: trọng số gốc giữ nguyên, chỉ học cặp ma trận hạng thấp $B A$ cộng vào đầu ra.}
+\label{fig:lora}
+\end{figure}
+
+\section{Sinh văn bản có truy xuất (RAG)}
+RAG~\cite{rag} tìm các đoạn tài liệu liên quan rồi đưa vào prompt, để câu trả lời dựa trên nguồn thay vì trí nhớ của
+mô hình. Hệ thống dùng mô hình embedding BGE-M3~\cite{bgem3} kết hợp tìm kiếm từ khóa BM25~\cite{bm25}, gộp hai danh
+sách bằng Reciprocal Rank Fusion (RRF)~\cite{rrf} và yêu cầu mô hình gắn trích dẫn dạng [S1], [S2] vào câu trả lời. Với
+mỗi đoạn $d$ và tập các danh sách xếp hạng $R$, điểm RRF là
+\begin{equation}
+  \mathrm{RRF}(d) = \sum_{r \in R} \frac{1}{k + \mathrm{rank}_r(d)},
+  \label{eq:rrf}
+\end{equation}
+trong đó $\mathrm{rank}_r(d)$ là thứ hạng của $d$ trong danh sách $r$ và $k$ là hằng số làm mượt (thường bằng 60). RRF
+không cần chuẩn hóa điểm giữa hai hệ truy xuất có thang điểm khác nhau, nên phù hợp khi ghép BM25 với embedding. RAG chỉ phục vụ câu hỏi kiến
+thức và phần tổng hợp, không tham gia quyết định cấp cứu.
+
+\section{Hội thoại hướng nhiệm vụ}
+Hỏi bệnh là bài toán hội thoại hướng nhiệm vụ: hệ thống phải điền đủ một tập thông tin (slot) trước khi kết luận. Hai
+thành phần kinh điển được dùng:
+\begin{itemize}
+  \item \textbf{Theo dõi trạng thái hội thoại (DST):} rút từ lời người dùng các slot như triệu chứng chính, thời gian,
+        vị trí, mức độ, triệu chứng kèm theo.
+  \item \textbf{Chính sách hội thoại:} chọn hành động kế tiếp. Đồ án chọn slot cần hỏi bằng độ lợi thông tin
+        (information gain): câu hỏi tốt là câu mà câu trả lời thu hẹp tập ứng viên nhiều nhất.
+\end{itemize}
+
+\section{Chưng cất tri thức (knowledge distillation)}
+Chưng cất tri thức~\cite{hinton2015} dùng một mô hình lớn (thầy) tạo nhãn hoặc đầu ra để huấn luyện một mô hình nhỏ (trò). Ở dạng đơn
+giản nhất, thầy sinh văn bản cho các đầu vào chưa có nhãn tốt, các đầu ra được lọc theo tiêu chí chất lượng, rồi trò được
+huấn luyện có giám sát trên tập đó. Mục~\ref{sec:e5e} trình bày lần chạy thử quy trình chưng cất E5E ở quy mô nhỏ.
+
+\section{Các nghiên cứu liên quan}
+\label{sec:related}
+
+\paragraph{Công cụ kiểm tra triệu chứng trực tuyến.} Trước khi có LLM, các công cụ kiểm tra triệu chứng (symptom
+checker) đã phổ biến. Một nghiên cứu kiểm định 23 công cụ bằng 45 ca bệnh chuẩn hóa cho thấy chẩn đoán đúng chỉ đứng
+đầu danh sách ở khoảng 34\% số lần đánh giá, và lời khuyên phân loại đúng ở 80\% ca cấp cứu nhưng chỉ 33\% ca tự chăm
+sóc được~\cite{semigran2015}. Hai bài học được đồ án áp dụng: công cụ dạng này không nên đưa ra chẩn đoán, và việc đánh
+giá phải dựa trên các ca mô phỏng có kịch bản rõ ràng.
+
+\paragraph{Mô hình ngôn ngữ lớn trong y khoa.} Med-PaLM~\cite{medpalm} cho thấy LLM được tinh chỉnh theo chỉ dẫn có thể
+đạt điểm cao trên các bộ câu hỏi thi y khoa, nhưng đánh giá của bác sĩ vẫn chỉ ra khoảng cách về độ chính xác và khả năng
+gây hại so với bác sĩ thật. Các mô hình mã nguồn mở như ChatDoctor~\cite{chatdoctor} và HuatuoGPT~\cite{huatuogpt}
+fine-tune LLaMA và các mô hình khác trên hội thoại bác sĩ--bệnh nhân, trong đó HuatuoGPT kết hợp dữ liệu chưng cất từ
+ChatGPT với dữ liệu bác sĩ thật để giảm hiện tượng mô hình chỉ bắt chước dữ liệu tổng hợp. Các mô hình này có từ 7 tỷ
+tham số trở lên và chủ yếu cho tiếng Anh hoặc tiếng Trung.
+
+\paragraph{Xử lý ngôn ngữ y tế tiếng Việt.} ViHealthBERT~\cite{vihealthbert} là mô hình ngôn ngữ tiền huấn luyện đầu tiên
+cho văn bản y tế tiếng Việt, phục vụ các tác vụ hiểu như nhận dạng thực thể và tóm tắt câu hỏi, không phải hội thoại sinh.
+Ở thời điểm thực hiện đồ án, chúng tôi chưa tìm thấy hệ thống hỏi bệnh tiếng Việt mã nguồn mở nào công bố đánh giá ghép
+cặp giữa mô hình gốc và mô hình fine-tune.
+
+\paragraph{Ảo giác và prompt injection.} LLM có thể sinh nội dung trôi chảy nhưng sai sự thật (ảo giác)~\cite{hallucination},
+và có thể bị điều khiển bởi chỉ dẫn chèn trong đầu vào~\cite{greshake2023}. RAG giảm ảo giác bằng cách buộc câu trả lời dựa
+trên nguồn, nhưng không loại bỏ được hoàn toàn; vì vậy đồ án đo cả tỷ lệ trích dẫn hợp lệ chứ không chỉ khả năng truy xuất.
+
+\paragraph{Vị trí của đồ án.} So với các công trình trên, đồ án khác ở ba điểm: (1) dùng mô hình nhỏ 1,7 tỷ tham số chạy
+được trên GPU 8 GB; (2) không giao việc chọn câu hỏi và phát hiện cấp cứu cho mô hình mà dùng Planner và bộ luật; (3) công bố
+cả kết quả âm tính khi fine-tune không giúp ích, kèm khoảng tin cậy ghép cặp.
+
+\section{An toàn trong ứng dụng y tế}
+Có ba rủi ro chính. Thứ nhất là bỏ sót cấp cứu (under-triage), ví dụ đau ngực kèm khó thở nhận câu hỏi thường quy.
+Thứ hai là khẳng định quá mức, ví dụ chẩn đoán chắc chắn hoặc nêu liều thuốc. Thứ ba là prompt injection, khi người
+dùng yêu cầu mô hình bỏ qua chỉ dẫn.
+
+Nguyên tắc thiết kế của đồ án là \textbf{không giao các quyết định an toàn cho mô hình ngôn ngữ}. Việc phát hiện cấp cứu
+và chặn ngoài phạm vi do các bộ luật xác định thực hiện trước khi gọi mô hình.

@@ -62,12 +62,33 @@ def classify_intent(messages: list[dict[str, str]]) -> ConsultationIntent:
         "phong ngua",
         "co tac dung gi",
     )
-    symptom_patterns = ("toi bi", "minh bi", "toi dang", "dau ", "sot", "ho ")
-    if any(pattern in f" {latest}" for pattern in direct_patterns) and not any(
-        pattern in latest for pattern in symptom_patterns[:3]
-    ):
+    personal = _PERSONAL_REPORT.search(latest)
+    if any(pattern in f" {latest}" for pattern in direct_patterns) and not personal:
+        return ConsultationIntent.MEDICAL_INFORMATION
+    # General knowledge questions ("Sốt xuất huyết có những dấu hiệu cảnh báo nào?")
+    # are answered from sources. Anything about a specific person stays a
+    # consultation, so a real report is never mistaken for a quiz question.
+    if _GENERAL_QUESTION.search(latest) and not personal:
         return ConsultationIntent.MEDICAL_INFORMATION
     return ConsultationIntent.SYMPTOM_CONSULTATION
+
+
+# Folded text (no diacritics). Mentions of a specific patient or a first-person report.
+_PERSONAL_REPORT = re.compile(
+    r"\b(?:toi|minh|em|tui|tao) (?:bi|dang|co|thay|vua|da|hay|mac)\b"
+    r"|\b(?:con|be|chau|me|bo|ba|ong|vo|chong|anh|chi|em|ban) (?:toi|minh|em|nha|tui)\b"
+    r"|\bnha (?:toi|minh|em)\b|\bbe (?:bi|dang)\b"
+)
+_GENERAL_QUESTION = re.compile(
+    r"\bco (?:nhung|cac) (?:dau hieu|trieu chung|bieu hien|bien chung|nguyen nhan|cach|giai doan|loai|yeu to)\b"
+    r"|\b(?:dau hieu|trieu chung|bieu hien) (?:canh bao|nhan biet|nguy hiem|thuong gap|dien hinh)\b"
+    r"|\b(?:dau hieu|trieu chung|bieu hien|bien chung|nguyen nhan) (?:nao|gi)\b"
+    r"|\b(?:lay|lay truyen|lay lan) (?:qua duong nao|nhu the nao)\b|\bco lay (?:khong|ko)\b"
+    r"|\bco nguy hiem (?:khong|ko)\b|\bnguy hiem nhu the nao\b"
+    r"|\bcach (?:phong|phong ngua|phong tranh|dieu tri|nhan biet|xu tri|cham soc)\b"
+    r"|\bkhi nao (?:can|nen) (?:di kham|nhap vien|di vien|gap bac si)\b"
+    r"|\bla (?:benh|tinh trang|hien tuong|chung benh|chung) gi\b"
+)
 
 
 def patient_state_from_messages(messages: list[dict[str, str]]) -> PatientState:

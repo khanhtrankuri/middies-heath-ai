@@ -68,9 +68,9 @@ def smoke_reload_and_generate(config: dict[str, Any], adapter_dir: Path, prompt:
     adapter_config = PeftConfig.from_pretrained(adapter_dir)
     LOGGER.info("Verified saved adapter configuration for base model %s", adapter_config.base_model_name_or_path)
     model = load_training_model(config, adapter_path=str(adapter_dir), trainable_adapter=False)
-    tokenizer = load_tokenizer(config["model"]["name"])
+    tokenizer = load_tokenizer(config["model"]["name"], local_files_only=bool(config["model"].get("local_files_only", False)))
     messages = [{"role": "user", "content": prompt}]
-    if config.get("experiment") == "E5C":
+    if config.get("experiment") in {"E5C", "E5D", "E5E"}:
         from app.services.dialogue import extract_dialogue_state, select_next_medical_question
         from app.services.dialogue.prompts import planner_messages
         state = extract_dialogue_state(messages)
@@ -129,8 +129,8 @@ def _run_training(
     output = Path(config["output"]["dir"])
     if output.exists() and any(output.iterdir()) and not resume_from_checkpoint:
         raise FileExistsError("Training output exists; use a new directory or explicitly resume a checkpoint")
-    if config.get("experiment") == "E5C" and initial_adapter:
-        raise ValueError("E5C starts from Qwen Base; adapter continuation needs a separate experiment id")
+    if config.get("experiment") in {"E5C", "E5D", "E5E"} and initial_adapter:
+        raise ValueError("E5C-E5E start from Qwen Base; adapter continuation needs a separate experiment id")
     if not torch.cuda.is_available():
         if torch.version.cuda is None:
             raise RuntimeError(
@@ -140,15 +140,17 @@ def _run_training(
         raise RuntimeError("CUDA is unavailable. Training requires an NVIDIA CUDA GPU.")
     log_hardware(config)
     planner_manifest = None
-    if config.get("experiment") == "E5C":
+    if config.get("experiment") in {"E5C", "E5D", "E5E"}:
         from training.data.planner_validation import verify_prepared
         if len(config["dataset_mix"]) != 1:
-            raise ValueError("E5C requires one provenance-checked planner SFT dataset")
+            raise ValueError("E5C-E5E require one provenance-checked planner SFT dataset")
         planner_manifest = verify_prepared(Path(config["data"]["processed_dir"]) / next(iter(config["dataset_mix"])))
-    tokenizer = load_tokenizer(config["model"]["name"])
+    tokenizer = load_tokenizer(config["model"]["name"], local_files_only=bool(config["model"].get("local_files_only", False)))
     data_dir = config["data"]["processed_dir"]
     mix = config["dataset_mix"]
     seed = int(config["training"]["seed"])
+    from transformers import set_seed
+    set_seed(seed)  # Seed LoRA initialization before constructing the Trainer.
     effective_batch = (
         int(config["training"]["per_device_train_batch_size"])
         * int(config["training"]["gradient_accumulation_steps"])
@@ -161,7 +163,8 @@ def _run_training(
             int(config["training"]["per_device_train_batch_size"]),
         )
     train_rows = load_mixed_rows(
-        data_dir, mix, "train", max_samples=max_train_samples, seed=seed
+        data_dir, mix, "train", max_samples=max_train_samples, seed=seed,
+        stratify_slot=config.get("data", {}).get("pilot_sampling") == "slot_round_robin" and max_train_samples is not None,
     )
     eval_rows = load_mixed_rows(
         data_dir, mix, "validation", max_samples=max_eval_samples, seed=seed
@@ -172,8 +175,15 @@ def _run_training(
 
     max_length = int(config["training"]["max_seq_length"])
     packing = bool(config["training"].get("packing", False))
-    train_dataset = build_dataset(train_rows, tokenizer, max_length=max_length, packing=packing)
-    eval_dataset = build_dataset(eval_rows, tokenizer, max_length=max_length, packing=False)
+    supervise_eot = bool(config["training"].get("supervise_end_of_turn", False))
+    if config.get("experiment") == "E5D" and (not supervise_eot or planner_manifest.get("version") != "planner-sft-v2"):
+        raise ValueError("E5D requires planner-sft-v2 and native end-of-turn supervision")
+    if config.get("experiment") == "E5E" and (not supervise_eot or planner_manifest.get("version") != "planner-teacher-v1"):
+        raise ValueError("E5E requires planner-teacher-v1 and native end-of-turn supervision")
+    train_dataset = build_dataset(train_rows, tokenizer, max_length=max_length, packing=packing,
+                                  supervise_end_of_turn=supervise_eot)
+    eval_dataset = build_dataset(eval_rows, tokenizer, max_length=max_length, packing=False,
+                                 supervise_end_of_turn=supervise_eot)
     LOGGER.info("Tokenized datasets on CPU (packing=%s)", packing)
 
     model = load_training_model(config, adapter_path=initial_adapter)
@@ -202,6 +212,8 @@ def _run_training(
         "best_checkpoint": trainer.state.best_model_checkpoint,
         "best_validation_loss": trainer.state.best_metric,
         "train_examples": len(train_dataset), "validation_examples": len(eval_dataset),
+        "selected_train_ids": [row["id"] for row in train_rows],
+        "selected_validation_ids": [row["id"] for row in eval_rows],
         "planner_data_manifest": planner_manifest,
     }
     if peak_gb > total_vram_gb:

@@ -41,7 +41,8 @@ def test_model_diagnosis_during_questioning_is_replaced_by_planner_question(tmp_
     response = respond(inference, [{"role": "user", "content": "Tôi bị đau bụng từ hôm qua."}], tmp_path)
     assert response.question_source == "template"
     assert "viêm ruột thừa" not in response.reply
-    assert response.reply == response.next_question["text"]
+    # SOUL may add a fact-free opener; the question itself is the Planner template.
+    assert response.reply.endswith(response.next_question["text"])
 
 
 def test_finalize_includes_assessment_with_hypotheses(tmp_path):
@@ -102,3 +103,12 @@ def test_unknown_answer_finalizes_without_requesting_more_information(tmp_path):
     assert response.assessment["candidate_conditions"] == []
     assert "dừng" in response.assessment["next_action"]
     assert not inference.calls
+
+
+def test_worried_first_message_is_asked_a_follow_up_instead_of_being_closed(tmp_path):
+    inference = FixedInference(json.dumps({"question": "Bạn bị đau bụng từ khi nào?"}, ensure_ascii=False))
+    response = respond(inference, [{"role": "user", "content": (
+        "Dạo gần đây tôi hay bị đau bụng âm ỉ, đầy hơi và buồn nôn sau khi ăn. Không biết tôi có bị làm sao không ạ?"
+    )}], tmp_path)
+    assert response.action == "ASK_MORE" and inference.calls
+    assert response.next_question["slot"]

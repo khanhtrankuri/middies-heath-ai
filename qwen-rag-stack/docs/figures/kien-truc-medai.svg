@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1260" viewBox="0 0 1600 1260" role="img" aria-labelledby="title description" lang="vi">
+  <title id="title">Kiến trúc hệ thống MedAI</title>
+  <desc id="description">Trình duyệt trao đổi qua Caddy với dịch vụ web Vinext và FastAPI. FastAPI dựng lại trạng thái hội thoại, xử lý cấp cứu và chặn yêu cầu ngoài phạm vi trước khi phân loại ý định. Với triệu chứng, Planner chọn câu hỏi hoặc chuyển sang tổng hợp. Câu hỏi kiến thức đi thẳng đến truy xuất tài liệu. Qwen3 diễn đạt câu hỏi hoặc soạn câu trả lời trước khi hệ thống kiểm tra đầu ra.</desc>
+  <defs>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #142e44 }
+      .title { font-size: 41px; font-weight: 700; letter-spacing: -.85px }
+      .section { font-size: 18px; font-weight: 600; letter-spacing: 1.6px; fill: #50687a }
+      .heading { font-size: 26px; font-weight: 700; letter-spacing: -.35px }
+      .body { font-size: 21px; fill: #334e63 }
+      .note { font-size: 19px; fill: #435e72 }
+      .label { font-size: 19px; font-weight: 600; fill: #38546a }
+      .code { font-size: 19px; font-family: Consolas, "Courier New", monospace; font-weight: 700 }
+      .port { font-size: 18px; font-family: Consolas, "Courier New", monospace; fill: #335d82; font-weight: 700 }
+      .blue { fill: #175ca2 }
+      .teal { fill: #006c63 }
+      .red { fill: #a33339 }
+      .muted { fill: #516477 }
+      .service { fill: #f5f9fd; stroke: #b3cbe0; stroke-width: 1.8 }
+      .module { fill: #fff; stroke: #bbcedd; stroke-width: 1.8 }
+      .line, .query, .answer, .exit { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+      .line { stroke: #456980; marker-end: url(#arrow) }
+      .query { stroke: #2068ae; marker-end: url(#arrow-q) }
+      .answer { stroke: #087c71; marker-end: url(#arrow-a) }
+      .exit { stroke: #b1464b; marker-end: url(#arrow-x) }
+      .ico { fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; stroke-width: 2.6 }
+    </style>
+    <marker id="arrow" markerWidth="12" markerHeight="12" viewBox="0 0 12 12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M1 1L10 6 1 11" fill="none" stroke="#456980" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-q" markerWidth="12" markerHeight="12" viewBox="0 0 12 12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1L10 6 1 11" fill="none" stroke="#2068ae" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-a" markerWidth="12" markerHeight="12" viewBox="0 0 12 12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1L10 6 1 11" fill="none" stroke="#087c71" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-x" markerWidth="12" markerHeight="12" viewBox="0 0 12 12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1L10 6 1 11" fill="none" stroke="#b1464b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="1260" fill="#ffffff"/>
+  <g id="masthead">
+    <g transform="translate(46 33) scale(2.15)">
+      <path d="M22 19.3Q22 22 19.3 22H14.7Q12 22 12 19.3V12H19.3Q22 12 22 14.7Z" fill="#68c4ff"/>
+      <rect x="15" y="2" width="7" height="7" rx="2" fill="#0c79d8"/>
+      <rect x="2" y="15" width="7" height="7" rx="2" fill="#0c79d8"/>
+      <path d="M12 12H4.7Q2 12 2 9.3V4.7Q2 2 4.7 2H9.3Q12 2 12 4.7Z" fill="#2e9eff"/>
+    </g>
+    <text x="118" y="72" class="title">Kiến trúc hệ thống MedAI</text>
+    <text x="1554" y="65" text-anchor="end" class="section">QWEN + RAG  /  DOCKER COMPOSE</text>
+  </g>
+
+  <g id="browser">
+    <rect class="service" x="44" y="112" width="434" height="168" rx="18"/>
+    <g class="ico" color="#22669c" transform="translate(72 139)">
+      <rect x="0" y="0" width="40" height="31" rx="4"/>
+      <path d="M0 9H40M6 4.5H7M12 4.5H13M8 21H14L17 15 22 26 25 21H32"/>
+    </g>
+    <text class="heading" x="132" y="164">Trình duyệt</text>
+    <text class="body" x="72" y="211">Sàng lọc cấp cứu trước khi gửi</text>
+    <text class="body" x="72" y="247">localStorage · Tối đa 20 phiên · 24 giờ</text>
+  </g>
+  <g id="edge">
+    <rect class="service" x="592" y="112" width="416" height="168" rx="18"/>
+    <g class="ico" color="#22669c" transform="translate(619 138)">
+      <path d="M2 18H14M26 18H31Q36 18 36 13V7M31 18Q36 18 36 23V29"/>
+      <rect x="14" y="12" width="12" height="12" rx="3"/>
+      <path d="M30 7L36 1 42 7M30 29L36 35 42 29"/>
+    </g>
+    <text class="heading" x="682" y="164">Caddy</text>
+    <text class="port" x="980" y="163" text-anchor="end">edge · 443</text>
+    <text class="body" x="620" y="211">Định tuyến và giới hạn yêu cầu</text>
+    <text class="body" x="620" y="247">Phục vụ tệp tĩnh /assets/*</text>
+  </g>
+  <g id="web">
+    <rect class="service" x="1122" y="112" width="434" height="168" rx="18"/>
+    <g class="ico" color="#22669c" transform="translate(1150 139)">
+      <path d="M0 9L20 0 40 9 20 18ZM0 17L20 26 40 17M0 25L20 34 40 25"/>
+    </g>
+    <text class="heading" x="1210" y="164">Vinext</text>
+    <text class="port" x="1528" y="163" text-anchor="end">web · 3000</text>
+    <text class="body" x="1150" y="211">Next.js · React · TypeScript</text>
+    <text class="body" x="1150" y="247">Kết xuất trang trên máy chủ</text>
+  </g>
+  <g text-anchor="middle">
+    <text class="label" x="535" y="184">HTTPS</text>
+    <path class="line" marker-start="url(#arrow)" d="M487 199H583"/>
+    <text class="label" x="1065" y="184">Trang</text>
+    <path class="line" marker-start="url(#arrow)" d="M1017 199H1113"/>
+  </g>
+
+  <g id="backend">
+    <rect x="44" y="366" width="1512" height="858" rx="22" fill="#f5f8fa" stroke="#b8ccd9" stroke-width="1.8"/>
+    <g transform="translate(75 394)" class="ico" color="#345f7f">
+      <rect width="33" height="13" rx="3"/><rect y="18" width="33" height="13" rx="3"/>
+      <path d="M7 6.5H9M7 24.5H9M18 6.5H26M18 24.5H26"/>
+    </g>
+    <text class="heading" x="125" y="419">FastAPI</text>
+    <text class="port" x="249" y="418">backend · 8000</text>
+    <text class="note" x="1524" y="417" text-anchor="end">Máy chủ không lưu phiên hội thoại</text>
+
+    <g id="consultation-api">
+      <path class="query" d="M776 287V381"/>
+      <path class="answer" d="M824 381V287"/>
+      <text class="code blue" x="752" y="318" text-anchor="end">POST /api/v1/consultation</text>
+      <text class="note" x="752" y="345" text-anchor="end">Lịch sử hội thoại</text>
+      <text class="label teal" x="848" y="318">Phản hồi JSON</text>
+      <text class="note" x="848" y="345">Nội dung, trạng thái và trích dẫn nếu có</text>
+    </g>
+    <g id="orchestrator" text-anchor="middle">
+      <rect class="module" x="520" y="389" width="560" height="150" rx="16"/>
+      <text class="heading" x="800" y="431">Điều phối hội thoại</text>
+      <text class="body" x="800" y="473">Dựng lại trạng thái từ lịch sử, sàng lọc cấp cứu</text>
+      <text class="body" x="800" y="507">Lọc phạm vi và phân loại yêu cầu</text>
+      <rect x="74" y="450" width="374" height="90" rx="13" fill="#fff4f2" stroke="#e6b6b5" stroke-width="1.6"/>
+      <text class="code red" x="261" y="484">EMERGENCY</text>
+      <text class="note red" x="261" y="517">Cảnh báo ngay, không gọi Qwen</text>
+      <path class="exit" d="M512 495H456"/>
+      <rect x="1152" y="450" width="374" height="90" rx="13" fill="#edf1f5" stroke="#c2ced9" stroke-width="1.6"/>
+      <text class="code muted" x="1339" y="484">OUT_OF_SCOPE</text>
+      <text class="note" x="1339" y="517">Từ chối yêu cầu ngoài phạm vi</text>
+      <path class="line" d="M1088 495H1144"/>
+      <path class="line" style="marker-end:none" d="M800 546V568"/>
+      <path class="query" d="M800 568H386Q374 568 374 580V619"/>
+      <path class="answer" d="M800 568H1214Q1226 568 1226 580V619"/>
+      <circle cx="800" cy="568" r="4.5" fill="#456980"/>
+      <text class="label blue" x="517" y="604">Mô tả triệu chứng</text>
+      <text class="label teal" x="1065" y="604">Câu hỏi kiến thức</text>
+    </g>
+    <g id="planner">
+      <rect x="74" y="627" width="600" height="190" rx="16" fill="#f4f9ff" stroke="#95bde5" stroke-width="1.8"/>
+      <g transform="translate(104 650)" class="ico" color="#175ca2">
+        <path d="M0 5L4 9 11 1M18 5H36M0 18L4 22 11 14M18 18H36M18 31H36"/>
+        <circle cx="5" cy="31" r="3.5"/>
+      </g>
+      <text class="heading blue" x="159" y="677">Planner · Lập kế hoạch hỏi bệnh</text>
+      <text class="body" x="104" y="717">Chọn một thông tin cần hỏi tiếp hoặc dừng hỏi.</text>
+      <text class="body" x="104" y="749">Đánh giá các khả năng liên quan bằng bộ quy tắc.</text>
+      <path d="M104 767H644" stroke="#c1d7ec" stroke-width="1.5"/>
+      <text class="note" x="104" y="798">Dừng khi chưa đủ dữ kiện → FINALIZE theo mẫu</text>
+    </g>
+    <g id="retrieval">
+      <rect x="926" y="627" width="600" height="190" rx="16" fill="#f0fbf8" stroke="#8dc9bd" stroke-width="1.8"/>
+      <g transform="translate(956 649)" class="ico" color="#006c63">
+        <ellipse cx="17" cy="6" rx="16" ry="6"/>
+        <path d="M1 6V27C1 31 7 33 16 33M33 6V13M1 16C1 20 9 22 16 22"/>
+        <circle cx="28" cy="25" r="8"/><path d="M34 31L40 37"/>
+      </g>
+      <text class="heading teal" x="1013" y="677">RAG · Truy xuất tài liệu</text>
+      <text class="body" x="956" y="717">BM25 + BGE-M3 / FAISS · Hợp nhất bằng RRF</text>
+      <text class="body" x="956" y="749">Xếp hạng lại và lọc các đoạn có nguồn rõ ràng.</text>
+      <path d="M956 767H1496" stroke="#b7dcd4" stroke-width="1.5"/>
+      <text class="note" x="956" y="798">Thiếu nguồn → thông báo giới hạn, không trích dẫn</text>
+    </g>
+    <g text-anchor="middle">
+      <text class="label teal" x="800" y="702">Đủ dữ kiện</text>
+      <path class="answer" d="M683 720H917"/>
+      <text class="note" x="800" y="751">Tổng hợp triệu chứng</text>
+    </g>
+    <path class="query" d="M374 825V887"/>
+    <text class="label blue" x="395" y="863">Cần hỏi thêm</text>
+    <path class="answer" d="M1226 825V887"/>
+    <text class="label teal" text-anchor="end" x="1205" y="863">Có đoạn trích phù hợp</text>
+
+    <rect x="228" y="895" width="1144" height="106" rx="16" fill="#173b52"/>
+    <g id="inference" transform="translate(43 0)">
+      <g class="ico" color="#a1ede2" transform="translate(516 924)">
+        <rect x="5" y="5" width="38" height="38" rx="6"/>
+        <path d="M14 0V5M24 0V5M34 0V5M14 43V48M24 43V48M34 43V48M0 14H5M0 24H5M0 34H5M43 14H48M43 24H48M43 34H48M14 24H18L22 15 27 33 31 24H35"/>
+      </g>
+      <text x="590" y="942" style="fill:#fff;font-size:27px;font-weight:700">Qwen3-1.7B · Suy luận cục bộ</text>
+      <text x="590" y="976" style="fill:#d8eaf1;font-size:20px">Transformers · Có thể nạp thêm adapter LoRA</text>
+    </g>
+    <path class="query" d="M374 1009V1061"/>
+    <text class="label blue" x="395" y="1042">Câu hỏi dạng JSON</text>
+    <path class="answer" d="M1226 1009V1061"/>
+    <text class="label teal" x="1205" text-anchor="end" y="1042">Dự thảo câu trả lời</text>
+
+    <g id="question-validator">
+      <rect class="module" x="74" y="1069" width="700" height="128" rx="15"/>
+      <path d="M75 1091V1175" stroke="#2068ae" stroke-width="5" stroke-linecap="round"/>
+      <text class="heading" x="104" y="1109">Kiểm tra câu hỏi</text>
+      <text class="body" x="104" y="1144">Dùng câu mẫu nếu sai định dạng hoặc lệch chủ đề.</text>
+      <text class="code blue" x="104" y="1177">ASK_MORE</text>
+      <text class="note" x="226" y="1177">Hỏi thêm một câu và chờ lượt tiếp theo</text>
+    </g>
+    <g id="answer-validator">
+      <rect class="module" x="826" y="1069" width="700" height="128" rx="15"/>
+      <path d="M827 1091V1175" stroke="#087c71" stroke-width="5" stroke-linecap="round"/>
+      <text class="heading" x="856" y="1109">Kiểm tra nội dung và trích dẫn</text>
+      <text class="body" x="856" y="1144">Lọc nội dung không an toàn và chỉ giữ nguồn đã trích.</text>
+      <text class="code teal" x="856" y="1177">FINALIZE</text>
+      <text class="note" x="968" y="1177">Triệu chứng</text>
+      <text class="code teal" x="1133" y="1177">GROUNDED_ANSWER</text>
+      <text class="note" x="1326" y="1177">Kiến thức</text>
+    </g>
+  </g>
+</svg>

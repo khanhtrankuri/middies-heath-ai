@@ -1,5 +1,29 @@
 # Huấn luyện Qwen3 LoRA cho hỏi bệnh tiếng Việt
 
+## E5E — chưng cất từ Qwen3-8B (chưa chạy)
+
+[Runbook H200](E5E_TEACHER_RUNBOOK.md): Qwen3-8B diễn đạt câu hỏi cho mọi cơ hội hỏi mà câu gốc của dataset
+không đạt validator; học sinh Qwen3-1.7B dùng cùng LoRA và siêu tham số với E5D. Chưa có kết quả.
+
+## E5D — dữ liệu v2 và giám sát kết thúc lượt
+
+[Runbook](E5D_RUNBOOK.md) và [báo cáo thực chạy](E5D_FULL_RESULTS_20261104.md) mô tả E5D riêng biệt.
+Tái sử dụng pipeline Meddies đóng băng, prompt `consult-planner-vi-v2` và validator cũ.
+`prepare_planner_sft --version planner-sft-v2` lọc nhãn dài, tên bệnh, vai hội thoại nghi đảo;
+giữ hash lượt nguồn/câu hỏi, không dùng template hoặc nhãn bệnh synthetic làm target.
+Train giới hạn tối đa 4 bản lặp của cùng câu hỏi/slot; validation giữ phân bố tự nhiên.
+Pilot lấy mẫu round-robin theo slot bằng hash seed 42, không nhân bản slot hiếm.
+
+`medical_planner_sft_v2.yaml`: Qwen3-1.7B BF16, LoRA r16/alpha32/bảy projection,
+LR 2e-5, 1 epoch, 2.048 token, batch 1 × accumulation 16. Chỉ E5D bật
+`supervise_end_of_turn`: loss trên JSON assistant và token EOS liền sau; system, user,
+header và padding vẫn bị mask. Giữ mặc định masking cũ để tái lập E1–E5C.
+Seed được đặt trước khởi tạo LoRA. Cache offline được giải quyết thành snapshot local
+để tránh metadata probe ngoài ý muốn của Transformers/PEFT.
+
+Các thay đổi dữ liệu, sampling, loss và LR cùng nằm trong một pilot; không có ablation
+để quy kết tác dụng riêng từng thay đổi. Nhãn tự động chưa được bác sĩ rà soát.
+
 Mục tiêu nghiên cứu: kiểm tra xem fine-tune Qwen3-1.7B trên hội thoại y tế tiếng Việt có cải thiện khả năng
 hỏi bệnh và thu thập thông tin so với Qwen3-1.7B gốc hay không.
 

@@ -34,6 +34,8 @@ def test_adapter_accepts_cached_snapshot_of_its_base_model(tmp_path):
     (adapter / "adapter_model.safetensors").write_bytes(b"test")
     (adapter / "adapter_config.json").write_text(json.dumps({"base_model_name_or_path": "Qwen/Qwen3-1.7B"}))
     assert resolve_adapter(str(base), str(adapter)) == adapter
+    (adapter / "adapter_config.json").write_text(json.dumps({"base_model_name_or_path": str(base)}))
+    assert resolve_adapter("Qwen/Qwen3-1.7B", str(adapter)) == adapter
 
 
 class CountingProvider(ModelProvider):

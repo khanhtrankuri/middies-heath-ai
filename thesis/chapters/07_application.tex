@@ -1,0 +1,226 @@
+\chapter{Ứng dụng Web và kiểm thử}
+\label{chap:app}
+
+\section{Thành phần}
+\begin{table}[htbp]
+\centering
+\caption{Thành phần của ứng dụng}
+\label{tab:components}
+\begin{tabularx}{\textwidth}{llL}
+\toprule
+Thành phần & Công nghệ & Vai trò \\
+\midrule
+Giao diện & Next.js 16, React 19 & Không gian tư vấn ba cột, lịch sử, tóm tắt cho bác sĩ; viết bằng TypeScript, chạy trên Vinext \\
+Backend & FastAPI, Pydantic & Điều phối các lớp ở Chương~\ref{chap:design}, phục vụ suy luận \\
+Mô hình & Transformers, PEFT & Qwen3-1.7B, tùy chọn nạp adapter LoRA \\
+Truy xuất & BGE-M3, BM25, FAISS & Chỉ mục 64 trích đoạn đã kiểm tra nguồn \\
+Cổng vào & Caddy & HTTPS, header bảo mật, định tuyến một origin \\
+Đóng gói & Docker Compose & Ba dịch vụ \code{edge}, \code{web}, \code{backend}; tùy chọn GPU \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Kiến trúc giao diện}
+Giao diện là một ứng dụng một trang. Toàn bộ trạng thái hội thoại nằm ở trình duyệt; mỗi lượt gửi cả lịch sử lên API và
+nhận lại trạng thái mới, khớp với thiết kế backend không lưu phiên. Mã được tách thành các module thuần (không phụ thuộc
+React) để kiểm thử được bằng unit test, và các thành phần hiển thị (Hình~\ref{fig:frontend}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=0.35cm and 0.5cm,
+  ui/.style={draw,rounded corners=2pt,fill=blue!6,align=center,text width=2.7cm,minimum height=0.8cm},
+  logic/.style={draw,rounded corners=2pt,fill=green!10,align=center,text width=2.9cm,minimum height=0.8cm},
+  ext/.style={draw,rounded corners=2pt,fill=gray!10,align=center,text width=3.1cm,minimum height=0.8cm},
+  arr/.style={-{Stealth[length=1.5mm]}}]
+  \node[ui,text width=5.9cm] (page) at (0,0) {\textbf{page.tsx}: trạng thái phiên, gửi yêu cầu, hủy/dừng, chủ đề sáng/tối, điều hướng tab trên điện thoại};
+  \node[ui] (hist) at (-4.95,-2.0) {\textbf{HistoryPane}\\danh sách, tìm kiếm, xóa};
+  \node[ui] (chat) at (-1.65,-2.0) {\textbf{Khung chat}\\Welcome, AssessmentCard, Sources, EmergencyCard};
+  \node[ui] (rec) at (1.65,-2.0) {\textbf{RecordPane}\\thông tin đã thu, còn thiếu};
+  \node[ui] (rep) at (4.95,-2.0) {\textbf{ReportDialog}\\sao chép, in/PDF};
+  \node[logic] (cons) at (-3.3,-4.0) {\textbf{consultation.ts}\\kiểu dữ liệu API, phát hiện cấp cứu cục bộ, gợi ý trả lời};
+  \node[logic] (sess) at (0,-4.0) {\textbf{sessions.ts}\\lưu tối đa 20 phiên, tự xóa sau 24 giờ};
+  \node[logic] (report) at (3.3,-4.0) {\textbf{report.ts}\\dựng bản tóm tắt chỉ từ lời người dùng};
+  \node[ext] (api) at (-3.3,-5.9) {API \code{/ready},\\\code{/api/v1/consultation}};
+  \node[ext] (ls) at (0,-5.9) {\code{localStorage}\\của trình duyệt};
+  \foreach \n in {hist,chat,rec,rep} \draw[arr] (page.south) -- ++(0,-0.3) -| (\n.north);
+  \draw[arr] (chat.south) -- (chat.south |- cons.north);
+  \draw[arr] (hist.south) |- (sess.west);
+  \draw[arr] (rep.south) -- (rep.south |- report.north);
+  \draw[arr] (cons) -- (api); \draw[arr] (sess) -- (ls);
+  \node[draw,fill=blue!6,minimum size=7pt,inner sep=0pt] (k1) at (2.4,-5.65) {};
+  \node[anchor=west] at (k1.east) {hiển thị};
+  \node[draw,fill=green!10,minimum size=7pt,inner sep=0pt] (k2) at (2.4,-6.15) {};
+  \node[anchor=west] at (k2.east) {logic thuần, có unit test};
+\end{tikzpicture}
+\caption{Cấu trúc mã giao diện.}
+\label{fig:frontend}
+\end{figure}
+
+\section{Giao diện người dùng}
+Thiết kế theo phong cách tối giản: một màu thương hiệu (xanh mòng két) cho hành động chính, màu đỏ chỉ dành cho cấp cứu,
+màu cam cho ``nên đi khám sớm''. Trạng thái luôn có chữ đi kèm chấm màu, không dựa vào màu sắc đơn thuần. Phông Be Vietnam
+Pro được tự lưu trữ để hiển thị đủ dấu tiếng Việt mà không phụ thuộc máy chủ phông bên ngoài. Trên màn hình rộng, giao diện
+chia ba cột: lịch sử trò chuyện, khung hội thoại và hồ sơ triệu chứng; hai cột bên thu gọn được.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/ui-welcome.png}
+\caption{Màn hình bắt đầu: giới thiệu chức năng, ba thẻ bắt đầu nhanh và ba bước hoạt động. Cột phải luôn nhắc các dấu
+hiệu cần gọi 115.}
+\label{fig:ui-welcome}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/ui-ask-more.png}
+\caption{Hỏi bệnh nhiều lượt với hệ thống thật. Mỗi câu hỏi kèm lý do (``Vì sao hỏi''); thanh tiến trình ở trên chuyển
+sang bước 2; cột phải hiển thị thông tin đã thu thập (chỉ từ lời người dùng) và thông tin còn thiếu.}
+\label{fig:ui-ask}
+\end{figure}
+
+Các thành phần chính của khung hội thoại:
+\begin{itemize}
+  \item \textbf{Câu hỏi bổ sung} kèm lý do hỏi và các nút gợi ý trả lời nhanh; nút ``Không đủ thông tin · Dừng hỏi bệnh''
+        cho phép người dùng kết thúc bất cứ lúc nào.
+  \item \textbf{Thẻ ``Khả năng liên quan, không phải chẩn đoán''} với bằng chứng ủng hộ, bằng chứng còn thiếu và mức chăm
+        sóc. Khi không tình trạng nào đủ điều kiện, thẻ đổi tiêu đề thành ``Chưa thể gợi ý tình trạng cụ thể''.
+  \item \textbf{Nguồn tham khảo} kèm trạng thái kiểm tra, ngày cập nhật và liên kết tới trang gốc
+        (Hình~\ref{fig:ui-knowledge}). Khi câu trả lời chưa có trích dẫn hợp lệ, thẻ ghi rõ ``Chưa kiểm chứng'' và mở sẵn.
+  \item \textbf{Thẻ cấp cứu} với nút gọi 115 (Hình~\ref{fig:ui-mobile}).
+  \item \textbf{Ô nhập} tự giãn theo nội dung, gửi bằng Enter; khi đang chờ, nút gửi chuyển thành nút dừng (hoặc phím Esc)
+        và tin nhắn được giữ lại để gửi lại.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/ui-knowledge.png}
+\caption{Câu hỏi kiến thức ``Bệnh sởi có lây không?'': câu trả lời có trích dẫn [S1] tới trích đoạn MedlinePlus, kèm
+trạng thái kiểm tra nguồn và giới hạn của kết quả.}
+\label{fig:ui-knowledge}
+\end{figure}
+
+Từ cột hồ sơ, người dùng tạo \textbf{bản tóm tắt cho bác sĩ} (Hình~\ref{fig:ui-report}): lý do tìm hiểu, thông tin đã
+cung cấp, dấu hiệu cấp cứu, thông tin còn thiếu và nguyên văn mô tả của người dùng. Bản tóm tắt cố ý \emph{không} chứa các
+khả năng bệnh do hệ thống gợi ý, để bác sĩ không bị dẫn dắt bởi một kết luận chưa được kiểm chứng. Khi in, chỉ hộp tóm tắt
+được in ra.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/ui-report.png}
+\caption{Bản tóm tắt triệu chứng để sao chép hoặc in/lưu PDF khi đi khám.}
+\label{fig:ui-report}
+\end{figure}
+
+Trên điện thoại và máy tính bảng, ba cột chuyển thành ba tab ở cạnh dưới (Lịch sử, Tư vấn, Hồ sơ); tab Hồ sơ hiện chấm đỏ
+khi có dấu hiệu cấp cứu. Giao diện có chế độ sáng, tối hoặc theo hệ thống; lựa chọn được áp dụng trước khi trang hiển thị
+để không bị nháy màu.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.36\textwidth]{figures/ui-mobile-dark-chat.png}\hspace{1cm}
+\includegraphics[width=0.36\textwidth]{figures/ui-mobile-dark-history.png}
+\caption{Giao diện điện thoại ở chế độ tối: cảnh báo cấp cứu được hiển thị ngay từ trình duyệt (trái) và danh sách lịch
+sử với các trạng thái phiên (phải).}
+\label{fig:ui-mobile}
+\end{figure}
+
+Trình duyệt có một bộ phát hiện cấp cứu chạy cục bộ trước khi gọi API, dùng chung bộ ca kiểm thử với backend; người dùng vẫn
+nhận cảnh báo khi backend không phản hồi. Giao diện được rà theo các nguyên tắc khả dụng: vùng bấm tối thiểu 40 px, có viền
+tiêu điểm khi dùng bàn phím, liên kết ``Tới ô nhập triệu chứng'' cho trình đọc màn hình, vùng hội thoại khai báo
+\code{aria-live}, và tắt hiệu ứng chuyển động khi hệ điều hành yêu cầu giảm chuyển động.
+
+\section{API}
+Điểm cuối \code{POST /api/v1/consultation} nhận toàn bộ lịch sử hội thoại và trả về một trong năm hành động
+(Bảng~\ref{tab:actions}).
+\begin{table}[htbp]
+\centering
+\caption{Các hành động của API}
+\label{tab:actions}
+\begin{tabularx}{\textwidth}{lL}
+\toprule
+Hành động & Khi nào \\
+\midrule
+EMERGENCY & Có dấu hiệu nguy hiểm \\
+OUT\_OF\_SCOPE & Câu ngoài lĩnh vực hoặc prompt injection \\
+ASK\_MORE & Còn thiếu thông tin cốt lõi \\
+FINALIZE & Đủ thông tin; trả về các khả năng liên quan và khuyến nghị \\
+GROUNDED\_ANSWER & Câu hỏi kiến thức; trả lời kèm trích dẫn \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Phản hồi còn chứa trạng thái hội thoại, danh sách thông tin còn thiếu, câu hỏi kế tiếp, nguồn câu hỏi (mô hình hay câu
+mẫu), trích dẫn, định danh mô hình và giới hạn của kết quả. Yêu cầu được kiểm tra trước khi xử lý: tối đa 64 tin nhắn,
+mỗi tin tối đa \num{8000} ký tự, tổng tối đa \num{32000} ký tự, tin cuối phải của người dùng, thân yêu cầu tối đa 256 KB;
+giới hạn tốc độ và kích thước được áp dụng trước khi phân tích JSON hay gọi mô hình. Các điểm cuối khác: \code{/health}
+(sống), \code{/ready} (mô hình, embedding, chỉ mục đã sẵn sàng hay chưa) và \code{/api/v1/rag/search} (tra cứu chỉ mục,
+phục vụ kiểm thử).
+
+\section{Quyền riêng tư}
+Lịch sử trò chuyện chỉ lưu trong \code{localStorage} của trình duyệt người dùng, tối đa 20 phiên, mỗi phiên tự xóa sau 24
+giờ; người dùng xóa được từng phiên hoặc toàn bộ. Giao diện nhắc không nhập họ tên, số điện thoại hay thông tin định danh.
+Backend không lưu phiên và không ghi nội dung hội thoại vào log.
+
+\section{Triển khai}
+Có hai cách chạy. Trên máy phát triển, lệnh \code{npm run local} chạy backend Qwen + RAG ở cổng 8000 và giao diện ở cổng
+5173. Để triển khai, Docker Compose dựng ba dịch vụ ở Hình~\ref{fig:deployment}; bộ nhớ đệm Hugging Face (khoảng 6 GB cho
+Qwen3 và BGE-M3) được gắn thành volume để chỉ tải một lần, adapter LoRA được gắn chỉ đọc, và tệp \code{docker-compose.gpu.yml}
+bật GPU cho backend. Header bảo mật do Caddy đặt gồm Content-Security-Policy chỉ cho phép tài nguyên cùng origin.
+
+\section{Kiểm thử phần mềm}
+Kiểm thử được tổ chức theo bốn mức (Bảng~\ref{tab:test-levels}).
+
+\begin{table}[htbp]
+\centering
+\caption{Các mức kiểm thử}
+\label{tab:test-levels}
+\small
+\begin{tabularx}{\textwidth}{lLl}
+\toprule
+Mức & Phạm vi & Công cụ \\
+\midrule
+Đơn vị & Hàm thuần: DST, Planner, bộ kiểm tra đầu ra, chuẩn hóa trích dẫn, làm sạch dữ liệu, lưu phiên, dựng tóm tắt & pytest, \code{node --test} \\
+Thành phần & API với mô hình giả lập: giới hạn yêu cầu, an toàn nhiều lượt, xử lý lỗi mô hình & pytest + TestClient \\
+Hồi quy an toàn & 90 ca cấp cứu, 25 ca DST, 29 ca hành vi, 107 hồ sơ vòng kín & script đánh giá \\
+Đầu cuối & 67 ca trên hệ thống thật (Mục~\ref{sec:e2e}, Phụ lục~\ref{app:tests}) & chương trình chấm tự động của đồ án \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Các bộ test bao phủ rò rỉ dữ liệu, nhãn bệnh không lọt vào đầu vào mô hình, kiểm tra đầu ra câu hỏi, lỗi mô hình, an toàn
+nhiều lượt, phân loại ý định, chuẩn hóa trích dẫn, lớp giọng điệu, pipeline dữ liệu chưng cất và tính hợp lệ của bộ ca
+đầu cuối.
+
+Ở mức thành phần, \code{TestClient} gửi yêu cầu trực tiếp đến API với mô hình hoặc kho truy xuất giả lập. Khi mô hình
+không nạp được, một ca kiểm tra mã 503 cho lượt tư vấn thường và một ca xác nhận API vẫn trả hành động \code{EMERGENCY}
+khi có dấu hiệu cấp cứu. Với câu hỏi kiến thức, một ca dùng đoạn nguồn cố định để kiểm tra hành động
+\code{GROUNDED\_ANSWER}, trạng thái có nguồn và định danh tài liệu trong danh sách trích dẫn.
+
+\begin{table}[H]
+\centering
+\caption{Kết quả kiểm thử phần mềm}
+\label{tab:tests}
+\begin{tabularx}{\textwidth}{Lll}
+\toprule
+Kiểm thử & Kết quả & Ngày chạy \\
+\midrule
+Backend pytest, mã hiện tại & 510 test, đạt toàn bộ & 26/11/2026 \\
+Backend pytest, lần nghiệm thu có ghi biên bản & 393 test, 0 lỗi & 03/11/2026 \\
+Frontend kiểm tra kiểu TypeScript và ESLint & Đạt, 0 cảnh báo & 23/11/2026 \\
+Frontend unit test & 17/17 đạt & 26/11/2026 \\
+Bộ định tuyến cấp cứu, 90 ca hồi quy & Recall 1,00; dương tính giả 0,00 & 31/10/2026 \\
+Kiểm thử đầu cuối v1, trước / sau sửa & 57/67 / 67/67 ca đạt & 24/11/2026 \\
+Kiểm thử đầu cuối v2 (bộ mới), vòng 2 / cấu hình cuối & 29/32 / 30/32 ca đạt & 24--26/11/2026 \\
+Kiểm thử đầu cuối v3 (bộ đóng băng), vòng 2 / cấu hình cuối & 32/39 / 27/39 ca đạt & 26/11/2026 \\
+Giao diện trên trình duyệt: 1440 px, 375 px, sáng và tối & Hoạt động đúng & 23--24/11/2026 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Ở giao diện, kiểm thử khôi phục hội thoại kiểm tra cả bản lưu hợp lệ, bản lưu sai cấu trúc và bản đã hết hạn. Kiểm thử
+câu trả lời nhanh đối chiếu các nút gợi ý với slot mà Planner trả về. Bộ kiểm tra dấu hiệu cấp cứu trong trình duyệt
+dùng cùng bộ ca hồi quy với backend để phát hiện khác biệt giữa hai nơi áp dụng quy tắc.
+
+Ở mức đầu cuối, chương trình chấm lưu kết quả từng điều kiện để truy lại lý do một ca không đạt. Số 67/67 của v1
+sau sửa là kết quả chạy lại trên chính bộ ca đã dùng để tìm lỗi. Với v3, cấu hình cuối đạt 27/39 theo tiêu chí của bộ
+kiểm thử. Chín trong 12 ca trượt chỉ sai định dạng, như phân tích ở Mục~\ref{sec:rounds}. Các kết quả trong bảng được
+ghi theo từng lần chạy và cấu hình. Kiểm thử tải và kiểm thử với người dùng thật là hai phần còn lại.

@@ -235,6 +235,17 @@ def test_markdown_wrapped_questions_are_questions():
     ]
 
 
+def test_comparison_allows_only_verified_line_ending_variants():
+    import hashlib
+    from evals.compare_runs import behavior_identity
+    data = (Path(__file__).parents[1] / "evals/dialogue_behavior_cases.json").read_bytes()
+    canonical = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+    assert behavior_identity({"behavior_cases_sha256": hashlib.sha256(data).hexdigest()}) == canonical
+    assert behavior_identity({"behavior_cases_sha256": canonical}) == canonical
+    changed = hashlib.sha256(data + b" ").hexdigest()
+    assert behavior_identity({"behavior_cases_sha256": changed}) != canonical
+
+
 def test_error_analysis_counts_categories(tmp_path):
     from evals.error_analysis import analyse
 

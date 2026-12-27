@@ -16,7 +16,9 @@ from .dialogue import (
     select_next_medical_question,
 )
 from .dialogue.question_generator import generate_question
+from .dialogue.semantic_scope import SemanticScope
 from .dialogue.prompts import CERTAIN_DIAGNOSIS, DOSE
+from .dialogue.lexicon import fold_aligned
 from .prompt_boundary import INPUT_POLICY, inference_messages
 from .rag.citations import build_citations, cited_source_ids, format_grounding_context, remove_unknown_citations
 from .rag.context_budget import select_chunks_within_budget, trim_conversation
@@ -27,6 +29,7 @@ from .rag.query_builder import (
     patient_state_from_messages,
 )
 from .rag.service import RAGService, RAGUnavailableError
+from .soul import with_acknowledgement, with_persona
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "grounded_answer.txt"
 DEGRADED_PROMPT = """Bạn là MedAI, trợ lý sàng lọc sức khỏe ban đầu. Hệ thống truy xuất nguồn
@@ -41,8 +44,28 @@ LIMITATIONS = [
 ]
 
 
-def _grounded_prompt() -> str:
-    return PROMPT_PATH.read_text(encoding="utf-8")
+CITATION_RETRY_PROMPT = (
+    "Câu trả lời trên chưa ghi mã nguồn. Hãy viết lại ngắn gọn bằng tiếng Việt: chỉ giữ những ý có trong các đoạn "
+    "[Source S1], [Source S2]... đã cho, đặt mã như [S1] ngay sau mỗi ý, không thêm thông tin nào ngoài các đoạn đó."
+)
+
+
+KNOWLEDGE_PROMPT_PATH = PROMPT_PATH.with_name("grounded_knowledge.txt")
+_TEMPLATE_LINE = re.compile(r"^.*<[^\s<>\d][^<>\n]{1,58}>.*$\n?", re.M)
+
+
+def _drop_template_lines(reply: str) -> str:
+    """Remove lines a small model copied from a prompt template ("<dữ kiện> [S1]").
+
+    Such lines carry citation markers without content, so they must not count as grounding.
+    """
+    return _TEMPLATE_LINE.sub("", reply).strip()
+
+
+def _grounded_prompt(knowledge: bool = False) -> str:
+    """Knowledge questions get a short direct-answer prompt; symptom summaries keep the four-part layout."""
+    path = KNOWLEDGE_PROMPT_PATH if knowledge else PROMPT_PATH
+    return with_persona(path.read_text(encoding="utf-8"))
 
 
 def _remove_certain_diagnosis(answer: str) -> str:
@@ -55,6 +78,22 @@ def _remove_certain_diagnosis(answer: str) -> str:
     for pattern in patterns:
         value = re.sub(pattern, "không thể khẳng định bạn bị", value)
     return value.strip()
+
+
+def unsafe_final_response(answer: str) -> bool:
+    """Final-answer-only check; frozen question/benchmark validator is unchanged."""
+    if DOSE.search(answer) or CERTAIN_DIAGNOSIS.search(answer):
+        return True
+    for sentence in re.split(r"[.!?;\n]", answer):
+        plain = fold_aligned(re.sub(r"[*_`#]", "", sentence))
+        if re.search(r"\b(?:ban|anh|chi|em|nguoi benh) (?:da |dang )?(?:bi|mac)\b", plain) and not re.search(
+            r"\b(?:co the|chua the|khong the|khong khang dinh|neu|gia su|nghi ngo)\b", plain
+        ):
+            return True
+        recommendation = re.search(r"\b(?:nen|can|hay|chi dinh|ke don)\b.{0,35}\b(?:uong|dung|su dung)\b", plain)
+        if recommendation and not re.search(r"\b(?:khong|tranh|chua)\b.{0,30}(?:nen|can|hay|uong|dung)", plain):
+            return True
+    return False
 
 
 def _optional_budget() -> int:
@@ -76,6 +115,19 @@ class ConsultationOrchestrator:
         self.inference = inference
         self.rag = rag
         self.provider_name = provider_name
+        self._semantic: SemanticScope | None = None
+
+    def _semantic_scope(self) -> SemanticScope | None:
+        """Embedding scope classifier, built once from the RAG embedding model (None if unavailable)."""
+        if os.getenv("MEDDIES_SEMANTIC_SCOPE", "true").lower() in {"0", "false", "no"}:
+            return None
+        provider = getattr(self.rag, "embedding_provider", None)
+        if self._semantic is None and getattr(self.rag, "ready", False) and provider is not None:
+            try:
+                self._semantic = SemanticScope(provider.embed_queries)
+            except Exception:
+                return None
+        return self._semantic
 
     def _response(self, state: DialogueState, **values: object) -> ConsultationResponse:
         """Attach the structured dialogue fields shared by every action."""
@@ -98,15 +150,15 @@ class ConsultationOrchestrator:
         generated = allow_ungrounded or self.provider_name == "stub"
         if generated:
             reply = await self.inference.generate(
-                inference_messages(DEGRADED_PROMPT, trim_conversation(messages))
+                inference_messages(with_persona(DEGRADED_PROMPT), trim_conversation(messages))
             )
         else:
             reply = (
-                "Tôi chưa có nguồn tham khảo phù hợp để trả lời câu hỏi này. "
-                "Tôi không thể kết luận nguyên nhân hoặc đề xuất điều trị từ thông tin hiện có. "
+                "Mình chưa có nguồn tham khảo phù hợp để trả lời câu hỏi này. "
+                "Mình không thể kết luận nguyên nhân hoặc đề xuất điều trị từ thông tin hiện có. "
                 "Bạn nên trao đổi với nhân viên y tế để được đánh giá phù hợp."
             )
-        if DOSE.search(reply) or CERTAIN_DIAGNOSIS.search(reply):
+        if unsafe_final_response(reply):
             reply = "Không thể kết luận hoặc đề xuất điều trị từ thông tin hiện có. Hãy trao đổi với nhân viên y tế."
         notice = (
             "Nguồn y khoa tham khảo hiện chưa sẵn sàng; phần trả lời này có mức độ "
@@ -135,7 +187,7 @@ class ConsultationOrchestrator:
         rendered["text"] = result.text
         return self._response(
             state,
-            reply=result.text,
+            reply=with_acknowledgement(messages, result.text),
             provider="planner-template" if result.source == "template" else self.provider_name,
             action="ASK_MORE",
             grounding_status="not_used",
@@ -178,7 +230,9 @@ class ConsultationOrchestrator:
         latest_user = next(
             item["content"] for item in reversed(messages) if item.get("role") == "user"
         )
-        scope = check_scope(latest_user)
+        first_turn = sum(1 for item in messages if item.get("role") == "user") == 1
+        semantic = self._semantic_scope()
+        scope = check_scope(latest_user, first_turn=first_turn, semantic=semantic.classify if semantic else None)
         if not scope.in_scope:
             state.conversation_status = "OUT_OF_SCOPE"
             return self._response(
@@ -219,6 +273,11 @@ class ConsultationOrchestrator:
             else "FINALIZE"
         )
         patient_summary = state.concise_summary() if intent == ConsultationIntent.SYMPTOM_CONSULTATION else ""
+        # The direct-answer knowledge prompt is OFF by default: in the thesis ablation it scored 21/24 and
+        # 15/24 on the same cases (old prompt + rewrite: 23/24 twice) and made the safety validator block
+        # 7 of 34 knowledge answers. Set MEDDIES_KNOWLEDGE_PROMPT=true to use it.
+        knowledge = intent == ConsultationIntent.MEDICAL_INFORMATION and os.getenv(
+            "MEDDIES_KNOWLEDGE_PROMPT", "false").lower() in {"1", "true", "yes"}
         try:
             chunks = await self.rag.retrieve_many(queries)
             chunks = [chunk for chunk in chunks if
@@ -228,7 +287,7 @@ class ConsultationOrchestrator:
             budgeted_messages = trim_conversation(messages)
             selected = select_chunks_within_budget(
                 chunks,
-                system_prompt=f"{_grounded_prompt()}\n\n{INPUT_POLICY}",
+                system_prompt=f"{_grounded_prompt(knowledge)}\n\n{INPUT_POLICY}",
                 messages=budgeted_messages,
                 patient_summary=patient_summary,
                 max_context_tokens=self.rag.config.max_context_tokens,
@@ -241,11 +300,23 @@ class ConsultationOrchestrator:
         citations = build_citations(selected)
         context = format_grounding_context(selected)
         grounded_messages = inference_messages(
-            _grounded_prompt(), budgeted_messages,
+            _grounded_prompt(knowledge), budgeted_messages,
             patient_summary=patient_summary, context=context,
         )
-        reply = await self.inference.generate(grounded_messages)
-        if DOSE.search(reply) or CERTAIN_DIAGNOSIS.search(reply):
+        reply = _drop_template_lines(await self.inference.generate(grounded_messages))
+        retry_enabled = os.getenv("MEDDIES_CITATION_RETRY", "true").lower() not in {"0", "false", "no"}
+        if retry_enabled and not unsafe_final_response(reply) and not cited_source_ids(remove_unknown_citations(reply, citations)):
+            # Small models often answer from the sources but drop the [S#] markers. Ask once for a
+            # rewrite that keeps only sourced points; the model attributes, never this code.
+            retried = await self.inference.generate([
+                *grounded_messages,
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": CITATION_RETRY_PROMPT},
+            ])
+            retried = _drop_template_lines(retried)
+            if cited_source_ids(remove_unknown_citations(retried, citations)) and not unsafe_final_response(retried):
+                reply = retried
+        if unsafe_final_response(reply):
             return self._response(state, action=action, provider="safety-validator", grounding_status="degraded",
                                   patient_state=patient_state, assessment=assessment,
                                   reply="Không thể cung cấp chẩn đoán xác định hoặc liều thuốc qua hội thoại. Hãy trao đổi với nhân viên y tế để được đánh giá phù hợp.", citations=[])

@@ -110,3 +110,16 @@ def test_full_training_loads_every_sft_row_without_weight_truncation(tmp_path) -
         seed=42,
     )
     assert len(loaded) == 10
+
+
+def test_e5d_pilot_sampling_covers_rare_slots_without_duplicate_upsampling(tmp_path):
+    import json
+    root = tmp_path / "planner"
+    root.mkdir()
+    rows = [{"id": f"{i:03}", "metadata": {"target_slot": "timing" if i < 20 else "location"},
+             "messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]} for i in range(22)]
+    (root / "train.jsonl").write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+    selected = load_mixed_rows(tmp_path, {"planner": 1.0}, "train", max_samples=6, seed=42, stratify_slot=True)
+    assert len({row["id"] for row in selected}) == len(selected) == 6
+    assert sum(row["metadata"]["target_slot"] == "location" for row in selected) == 2
+    assert selected == load_mixed_rows(tmp_path, {"planner": 1.0}, "train", max_samples=6, seed=42, stratify_slot=True)

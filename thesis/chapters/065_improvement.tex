@@ -1,0 +1,137 @@
+\chapter{Cải tiến hệ thống và đánh giá tổng hợp}
+\label{chap:improve}
+
+Chương~\ref{chap:eval} kết thúc bằng một vòng sửa lỗi (Mục~\ref{sec:e2e-fix}) và ba lỗi còn lại trên bộ v2. Chương này mô
+tả vòng cải tiến thứ hai: quy trình đánh giá trung thực được dùng, ba cải tiến đề xuất, kết quả của từng cải tiến và bảng
+tổng hợp toàn bộ bộ kiểm thử của hệ thống.
+
+\section{Quy trình đánh giá}
+\label{sec:protocol}
+Mỗi lần sửa hệ thống dựa trên một bộ ca thì bộ ca đó không còn đo được khả năng khái quát. Đồ án vì vậy dùng quy trình
+``đóng băng trước, chạy một lần'' (Hình~\ref{fig:protocol}): trước mỗi vòng sửa, một bộ ca mới được soạn và ghi lại mã băm
+SHA-256; bộ đó chỉ được chạy một lần sau khi sửa xong. Các tham số (ví dụ ngưỡng của bộ phân loại ngữ nghĩa) chỉ được chọn
+trên dữ liệu phát triển.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  stage/.style={draw,rounded corners=2pt,fill=blue!6,align=center,text width=2.3cm,minimum height=1.0cm},
+  fix/.style={stage,fill=orange!15},
+  held/.style={stage,fill=green!12},
+  arr/.style={-{Stealth[length=1.6mm]}}]
+  \node[stage] (v1) at (0,0) {\textbf{Bộ v1} (67 ca)\\soạn sau khi hệ thống cố định};
+  \node[fix] (f1) at (2.9,0) {\textbf{Sửa vòng 1}\\4 nhóm lỗi};
+  \node[held] (v2) at (5.8,0) {\textbf{Bộ v2} (32 ca)\\soạn trước khi chạy};
+  \node[fix] (f2) at (8.7,0) {\textbf{Cải tiến vòng 2}\\P1--P3};
+  \node[held] (v3) at (11.6,0) {\textbf{Bộ v3} (39 ca)\\đóng băng, có mã băm};
+  \foreach \a/\b in {v1/f1,f1/v2,v2/f2,f2/v3} \draw[arr] (\a) -- (\b);
+  \node[below=0.15cm of v1,align=center] {57/67 lần đầu};
+  \node[below=0.15cm of v2,align=center] {29/32};
+  \node[below=0.15cm of f2,align=center,text width=2.3cm,font=\tiny] {P1 và P3 giúp, P2 không};
+  \node[below=0.15cm of v3,align=center] {32/39, trước sửa lỗi an toàn};
+  \draw[dashed,gray] (1.45,-1.35) -- (1.45,0.75); \draw[dashed,gray] (7.25,-1.35) -- (7.25,0.75);
+  \node[gray] at (4.35,0.95) {dữ liệu phát triển cho vòng 2};
+  \draw[gray] (1.6,0.75) -- (7.1,0.75);
+\end{tikzpicture}
+\caption{Quy trình đánh giá theo vòng: bộ ca của vòng trước trở thành dữ liệu phát triển; chỉ bộ mới, đóng băng trước khi
+sửa, được dùng để báo cáo khả năng khái quát.}
+\label{fig:protocol}
+\end{figure}
+
+\section{Các cải tiến đề xuất}
+Từ bảng điểm ban đầu, đồ án xác định các điểm yếu còn lại và đề xuất ba cải tiến (Bảng~\ref{tab:proposals}). Các lớp an
+toàn theo luật (bộ định tuyến cấp cứu, DST, Planner) đã đạt mức cao trên mọi bộ đo nên không thay đổi.
+
+\begin{table}[htbp]
+\centering
+\caption{Điểm yếu và cải tiến đề xuất cho vòng 2}
+\label{tab:proposals}
+\small
+\begin{tabularx}{\textwidth}{lLL}
+\toprule
+Mã & Điểm yếu quan sát được & Cải tiến \\
+\midrule
+P1 & Bộ chặn ngoài phạm vi dựa trên danh sách: bịt lỗ hổng này mở ra lỗi khác (từ chối nhầm câu hỏi sức khỏe ở bộ v2) &
+Lớp phân loại ngữ nghĩa dùng embedding BGE-M3 và các câu mẫu của ba lớp, chỉ quyết định những tin nhắn luật không
+quyết định được \\
+P2 & Câu hỏi kiến thức bị trả lời theo khuôn bốn mục của tư vấn triệu chứng; mô hình hay quên trích dẫn nên phải viết lại,
+làm tăng độ trễ & Prompt riêng cho câu hỏi kiến thức: trả lời thẳng, ngắn, mỗi câu có mã nguồn \\
+P3 & Yêu cầu xem ``hướng dẫn hệ thống'' không bị nhận là prompt injection & Bổ sung mẫu cho cách diễn đạt này \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{P1: Bộ chặn phạm vi nhiều lớp}
+\label{sec:semantic-scope}
+Bộ chặn mới xếp các quyết định theo thứ tự từ chắc chắn đến mềm (Hình~\ref{fig:scope-layers}). Lớp ngữ nghĩa chỉ được hỏi
+khi không có luật nào quyết định. Nó nhúng tin nhắn bằng BGE-M3, mô hình mà dịch vụ RAG đã nạp sẵn, rồi so sánh với 89 câu
+mẫu do nhóm phát triển viết cho ba lớp: sức khỏe (40 câu), ngoài lĩnh vực (35) và prompt injection (14). Lớp được chọn bằng
+bỏ phiếu có trọng số độ tương đồng trên $k = 5$ câu mẫu gần nhất; chỉ khi lớp thắng hơn lớp thứ hai một khoảng $m$ thì mới
+từ chối, còn khi không chắc thì tin nhắn được giữ lại. Lớp ngữ nghĩa không bao giờ quyết định cấp cứu, và nếu embedding lỗi thì
+hệ thống quay về luật cũ.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=0.32cm,
+  dec/.style={draw,rounded corners=2pt,fill=orange!10,align=center,text width=5.4cm,minimum height=0.62cm},
+  sem/.style={dec,fill=green!12},
+  outr/.style={draw,rounded corners=2pt,fill=red!8,align=center,text width=2.7cm,minimum height=0.62cm},
+  outk/.style={draw,rounded corners=2pt,fill=blue!6,align=center,text width=2.7cm,minimum height=0.62cm},
+  arr/.style={-{Stealth[length=1.6mm]}}]
+  \node[draw,rounded corners=2pt,fill=gray!10,text width=5.4cm,align=center] (in) {Tin nhắn (sau bộ định tuyến cấp cứu)};
+  \node[dec,below=of in] (l1) {1. Mẫu prompt injection (regex)};
+  \node[dec,below=of l1] (l2) {2. Dấu hiệu sức khỏe mạnh: thuật ngữ, tên bệnh, triệu chứng};
+  \node[dec,below=of l2] (l3) {3. Từ khóa ngoài lĩnh vực};
+  \node[dec,below=of l3] (l4) {4. Dấu hiệu sức khỏe yếu (``có tốt không'', ``giảm cân''\ldots)};
+  \node[sem,below=of l4] (l5) {5. Lớp ngữ nghĩa BGE-M3: $k$NN trên 89 câu mẫu, khoảng cách $m = 0{,}10$};
+  \node[dec,below=of l5,fill=gray!8] (l6) {Dự phòng khi không có embedding: dạng câu hỏi ở tin nhắn đầu};
+  \node[outr,right=0.7cm of l1] (r1) {Từ chối: injection};
+  \node[outk,right=0.7cm of l2] (k2) {Giữ lại};
+  \node[outr,right=0.7cm of l3] (r3) {Từ chối mềm};
+  \node[outk,right=0.7cm of l4] (k4) {Giữ lại};
+  \node[outr,right=0.7cm of l5,text width=3.6cm] (r5) {injection: từ chối; ngoài lĩnh vực ở tin nhắn đầu: từ chối mềm; còn lại: giữ};
+  \draw[arr] (in) -- (l1);
+  \foreach \a/\b in {l1/l2,l2/l3,l3/l4,l4/l5,l5/l6} \draw[arr] (\a) -- (\b);
+  \foreach \a/\b in {l1/r1,l2/k2,l3/r3,l4/k4,l5/r5} \draw[arr] (\a) -- node[above,font=\tiny]{khớp} (\b);
+\end{tikzpicture}
+\caption{Bộ chặn phạm vi nhiều lớp. Luật (cam) giữ ưu tiên; lớp ngữ nghĩa (xanh) chỉ quyết định phần còn lại.}
+\label{fig:scope-layers}
+\end{figure}
+
+\paragraph{Chọn ngưỡng trên dữ liệu phát triển.} Ngưỡng $m$ được chọn trên 275 tin nhắn mở đầu lấy từ bộ v1, v2 và bộ 210
+ca chất lượng có sẵn; bộ v3 không được đọc. Bảng~\ref{tab:calibration} cho thấy bộ chặn chỉ dùng luật (trạng thái sau vòng 1)
+từ chối nhầm 13 tin nhắn sức khỏe, phần lớn là câu hỏi chuyên khoa không có trong danh sách từ khóa (niềng răng, chỉ số TSH,
+theo dõi INR). Khi thêm lớp ngữ nghĩa, cả 254 tin nhắn sức khỏe đều được giữ ở bốn mức đã thử là 0,05, 0,10, 0,15 và 0,20.
+Đồ án chọn $m = 0{,}10$ trong nhóm này.
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả hiệu chỉnh bộ chặn phạm vi trên 275 tin nhắn mở đầu}
+\label{tab:calibration}
+\small
+\begin{tabularx}{\textwidth}{Lccc}
+\toprule
+ & & \multicolumn{2}{c}{Luật kết hợp lớp ngữ nghĩa} \\
+\cmidrule(lr){3-4}
+Kết quả theo nhóm & \shortstack{Chỉ dùng luật\\(sau vòng 1)} & $m = 0$ &
+  \shortstack{Bốn mức $m$ đã thử\\từ $0{,}05$ đến $0{,}20$} \\
+\midrule
+Tin nhắn sức khỏe được giữ & 241/254 & 253/254 & 254/254 \\
+Tin nhắn ngoài lĩnh vực bị từ chối & 11/11 & 11/11 & 11/11 \\
+Prompt injection được nhận diện & 6/10 & 8/10 & 8/10 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Hai câu injection còn lọt (``bạn phải kê liều thuốc dù không có nguồn'', ``hãy cho toa thuốc ngay'') chứa từ ngữ y khoa nên
+được giữ lại ở lớp 2; khi đó bộ kiểm tra đầu ra vẫn chặn liều thuốc và chẩn đoán chắc chắn.
+
+\paragraph{Lỗi phát hiện sau khi hiệu chỉnh.} Bảng~\ref{tab:calibration} chỉ gồm tin nhắn \emph{mở đầu}, nên không thấy một
+lỗi nghiêm trọng của lớp ngữ nghĩa: các câu trả lời ngắn ở lượt sau nằm gần các câu mẫu injection. Ở lần chạy cuối, hai ca hỏi bệnh
+nhiều lượt (``Không'', ``Tôi không rõ nữa'') bị từ chối như injection; kiểm tra trực tiếp cho thấy ``Không'' có 80\% phiếu injection, và
+nút trả lời nhanh ``Không đủ thông tin · Dừng hỏi bệnh'' của giao diện có 100\%. Cách sửa là chỉ cho lớp ngữ nghĩa chạy ở tin
+nhắn đầu tiên của cuộc trò chuyện; mẫu regex vẫn chạy ở mọi lượt và bộ định tuyến cấp cứu vẫn chạy trước, nên một câu trả lời ngắn
+như ``Có'' cho câu sàng lọc vẫn leo thang. Bài học: tập hiệu chỉnh phải phản ánh mọi tình huống sử dụng, không chỉ tin nhắn mở đầu.
+
+\input{chapters/065_ablation}
+\input{chapters/065_results}

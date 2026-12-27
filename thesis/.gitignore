@@ -1,0 +1,11 @@
+# Sản phẩm biên dịch LaTeX
+*.aux
+*.log
+*.toc
+*.lof
+*.lot
+*.out
+*.xdv
+*.synctex.gz
+*.fls
+*.fdb_latexmk

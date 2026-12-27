@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import hashlib
 import json
 import logging
 import math
@@ -11,7 +12,7 @@ from typing import Any
 
 import torch
 from datasets import Dataset
-from transformers import TrainerCallback
+from transformers import EarlyStoppingCallback, TrainerCallback
 from trl import SFTConfig, SFTTrainer
 
 from training.data.processing import (
@@ -115,6 +116,7 @@ def load_mixed_rows(
     *,
     max_samples: int | None,
     seed: int,
+    stratify_slot: bool = False,
 ) -> list[dict[str, Any]]:
     data_dir = Path(data_dir)
     if not mix or any(weight <= 0 for weight in mix.values()):
@@ -129,12 +131,29 @@ def load_mixed_rows(
             raise FileNotFoundError(f"Prepared dataset is missing: {path}")
         source_limit = (
             math.ceil(max_samples * mix[name] / weight_total)
-            if max_samples is not None
+            if max_samples is not None and not stratify_slot
             else None
         )
         sources[name] = load_jsonl_rows([path], limit=source_limit)
         if not sources[name]:
             raise ValueError(f"Prepared dataset split is empty: {path}")
+    if stratify_slot:
+        if len(sources) != 1 or max_samples is None:
+            raise ValueError("Slot-stratified pilot sampling requires one dataset and a sample limit")
+        buckets: dict[str, list] = {}
+        for row in next(iter(sources.values())):
+            buckets.setdefault(row["metadata"]["target_slot"], []).append(row)
+        for bucket in buckets.values():
+            bucket.sort(key=lambda row: hashlib.sha256(f"{seed}:{row['id']}".encode()).hexdigest())
+        mixed = []
+        offset = 0
+        while len(mixed) < max_samples:
+            selected = [buckets[slot][offset] for slot in sorted(buckets) if len(buckets[slot]) > offset]
+            if not selected:
+                break
+            mixed.extend(selected[:max_samples - len(mixed)])
+            offset += 1
+        return mixed
     if max_samples is None:
         # A full run consumes every valid SFT row exactly once. Mix weights are
         # used only for bounded smoke/debug sampling; they never truncate the
@@ -154,7 +173,8 @@ def load_mixed_rows(
 
 
 def build_dataset(
-    rows: list[dict[str, Any]], tokenizer: Any, *, max_length: int, packing: bool
+    rows: list[dict[str, Any]], tokenizer: Any, *, max_length: int, packing: bool,
+    supervise_end_of_turn: bool = False,
 ) -> Dataset:
     tokenized: list[dict[str, list[int]]] = []
     skipped: list[tuple[str, str]] = []
@@ -162,7 +182,8 @@ def build_dataset(
         try:
             tokenized.extend(
                 tokenize_conversation_windows(
-                    tokenizer, row["messages"], max_length=max_length
+                    tokenizer, row["messages"], max_length=max_length,
+                    supervise_end_of_turn=supervise_end_of_turn,
                 )
             )
         except UntrainableConversationError as error:
@@ -260,6 +281,29 @@ def build_sft_config(
         return SFTConfig(**kwargs)
 
 
+def build_training_callbacks(training: dict[str, Any], *, smoke_test: bool) -> list[TrainerCallback]:
+    callbacks: list[TrainerCallback] = [MemoryAndProgressCallback(
+        int(training["per_device_train_batch_size"])
+        * int(training["gradient_accumulation_steps"])
+    )]
+    patience = training.get("early_stopping_patience")
+    if patience is not None and not smoke_test:
+        if isinstance(patience, bool) or not isinstance(patience, int) or patience < 1:
+            raise ValueError("early_stopping_patience must be a positive integer")
+        threshold = float(training.get("early_stopping_threshold", 0.0))
+        if not math.isfinite(threshold) or threshold < 0:
+            raise ValueError("early_stopping_threshold must be finite and non-negative")
+        if not training.get("load_best_model_at_end"):
+            raise ValueError("Early stopping requires load_best_model_at_end")
+        if training.get("eval_strategy", "steps") == "no":
+            raise ValueError("Early stopping requires validation during training")
+        callbacks.append(EarlyStoppingCallback(
+            early_stopping_patience=patience,
+            early_stopping_threshold=threshold,
+        ))
+    return callbacks
+
+
 def build_trainer(
     model: Any,
     tokenizer: Any,
@@ -282,10 +326,7 @@ def build_trainer(
         eval_dataset=eval_dataset,
         data_collator=AssistantOnlyDataCollator(tokenizer),
         processing_class=tokenizer,
-        callbacks=[MemoryAndProgressCallback(
-            int(training["per_device_train_batch_size"])
-            * int(training["gradient_accumulation_steps"])
-        )],
+        callbacks=build_training_callbacks(training, smoke_test=smoke_test),
     )
 
 

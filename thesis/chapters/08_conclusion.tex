@@ -1,0 +1,72 @@
+\chapter{Kết luận}
+\label{chap:conclusion}
+
+\section{Kết quả đạt được so với mục tiêu}
+\begin{table}[htbp]
+\centering
+\caption{Đối chiếu kết quả với mục tiêu}
+\label{tab:goals}
+\begin{tabularx}{\textwidth}{lL}
+\toprule
+Mục tiêu & Kết quả \\
+\midrule
+Hội thoại thu thập triệu chứng và hỏi bổ sung & Đạt. Planner hỏi một câu mỗi lượt; vòng kín trên 107 hồ sơ mô phỏng thu đủ thông tin cốt lõi ở 89,7\% số ca \\
+Đưa ra các bệnh có khả năng liên quan & Đạt về chức năng. Chất lượng giả thuyết chưa được đo vì chưa có nhãn do chuyên gia xác minh \\
+Thông tin tham khảo và khuyến nghị đi khám & Đạt. Kho 64 trích đoạn có nguồn, tìm đúng thẻ trong top 3 ở 63/63 câu thử; có mức chăm sóc và bộ định tuyến cấp cứu \\
+Fine-tune từ dữ liệu Meddies tiếng Việt & Đã thực hiện đầy đủ quy trình. Adapter không vượt mô hình gốc trong kiến trúc có Planner \\
+Ứng dụng Web và backend suy luận & Đạt. Next.js và FastAPI, chạy trên GPU 8 GB, đóng gói Docker Compose; 57/67 ca kiểm
+thử đầu cuối đạt trên hệ thống thật \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Kết luận chính}
+\begin{enumerate}
+  \item Mô hình ngôn ngữ thô, kể cả sau fine-tune, không đủ an toàn cho hỏi bệnh: bỏ sót 4 đến 6 trong 10 ca cấp cứu.
+  \item Tách việc chọn thông tin cần hỏi cho Planner theo luật cho kết quả tốt hơn và kiểm soát được hơn so với để mô hình
+        tự dẫn dắt.
+  \item Fine-tune dạy được phong cách hỏi bệnh, nhưng cũng sao chép khuyết điểm của dữ liệu synthetic, ví dụ hỏi dồn nhiều câu.
+  \item Validation loss giảm không đảm bảo hành vi tốt hơn: E5D full có loss thấp nhất nhưng tỷ lệ chấp nhận giảm 0,191 so
+        với mô hình gốc.
+  \item Với câu trả lời có nguồn, mở rộng kho tri thức có tác dụng rõ hơn chỉnh tham số sinh.
+  \item Lớp luật chắc chắn trên mẫu đã biết nhưng khái quát kém với cách diễn đạt mới: trên bộ ca đầu cuối viết sau khi cố
+        định hệ thống, bộ chặn ngoài phạm vi chỉ đạt 3/6 so với 5/5 trên tập phát triển. Sau khi sửa, bộ ca mới v2 cho thấy
+        bịt lỗ hổng này lại sinh lỗi ngược (từ chối nhầm câu hỏi sức khỏe): danh sách từ khóa có giới hạn tự nhiên.
+        Lớp phân loại ngữ nghĩa thêm ở vòng 2 giải quyết lỗi này (6/6 câu sức khỏe thường ngày được giữ trên bộ v3) nhưng vẫn để lọt
+        hai câu ngoài lĩnh vực.
+  \item Một bộ kiểm thử đóng băng vẫn tìm ra một lỗi bỏ sót cấp cứu thật (đột quỵ diễn đạt tách rời) mà các bộ phát triển không thấy;
+        và cải tiến prompt cho câu hỏi kiến thức, tưởng là có lợi, làm câu trả lời có nguồn kém ổn định hơn nên bị hoàn tác. Cả hai cho
+        thấy cần đo trên dữ liệu chưa từng dùng để sửa.
+  \item Cấu hình khuyến nghị cho bản demo là E5A: Planner kết hợp Qwen3-1.7B gốc, RAG trên chỉ mục 64 tài liệu với xếp hạng
+        \code{score}.
+\end{enumerate}
+
+\section{Hạn chế}
+\begin{itemize}
+  \item \textbf{Chưa có đánh giá của bác sĩ.} Công cụ chấm mù đã chuẩn bị (700 dòng, 7 hệ thống, 8 tiêu chí) nhưng chưa có
+        đợt chấm nào.
+  \item \textbf{Dữ liệu synthetic.} Cả huấn luyện và kiểm thử đều dùng hội thoại mô phỏng; hành vi với bệnh nhân thật có thể khác.
+  \item \textbf{Chỉ số tự động.} Mọi chỉ số dựa trên luật; bộ kiểm tra đầu ra chưa được người chấm độc lập xác nhận.
+  \item \textbf{Quy mô thí nghiệm.} Một seed, một GPU. E2 và E3 chỉ là pilot trên khoảng 2\% dữ liệu. Kiểm tra hệ thống thật
+        gồm 12 câu thử và 67 ca đầu cuối, đều do nhà phát triển soạn.
+  \item \textbf{Trích dẫn và dịch thuật của mô hình nhỏ.} Qwen3-1.7B đôi khi không trích hoặc trích nhầm nguồn dù thẻ đúng có
+        trong ngữ cảnh, và có thể dịch sai hoặc thêm chi tiết không có trong trích đoạn tiếng Anh.
+  \item \textbf{Tri thức y khoa chưa thẩm định.} Bảng tình trạng, hồ sơ triệu chứng và luật cấp cứu do nhóm phát triển soạn;
+        kho RAG chỉ được kiểm tra nguyên văn, chưa có nguồn tiếng Việt chính thống.
+  \item \textbf{Tiếng Việt không dấu.} Mô hình hiểu sai câu không dấu; lớp luật xử lý được một phần.
+\end{itemize}
+
+\section{Hướng phát triển}
+\begin{itemize}
+  \item Thay danh sách từ khóa của bộ chặn ngoài phạm vi và mẫu prompt injection bằng một bộ phân loại ``có liên quan sức
+        khỏe'' được huấn luyện và đo trên dữ liệu có nhãn, để xử lý ba lỗi còn lại của bộ v2; đo lại bằng một bộ ca mới (v3).
+  \item Tổ chức chấm mù với ít nhất hai bác sĩ, tính Cohen's kappa, và dùng kết quả để hiệu chỉnh bộ đo tự động.
+  \item Chạy E5E trên GPU H200 theo runbook đã chuẩn bị: đo Qwen3-8B làm thầy trên tập test trước, chỉ tiếp tục nếu vượt rõ
+        E5A, rồi huấn luyện Qwen3-1.7B trên dữ liệu chưng cất đã cân bằng slot để kiểm chứng giả thuyết ở
+        Mục~\ref{sec:e5d-errors}.
+  \item Chưng cất cả câu trả lời có trích dẫn từ mô hình lớn hơn để cải thiện việc trích nguồn của mô hình nhỏ.
+  \item Bổ sung nguồn tiếng Việt chính thống (ví dụ tài liệu của Bộ Y tế) có quyền sử dụng rõ ràng, và đo chất lượng câu trả lời
+        chứ không chỉ truy xuất.
+  \item Lặp lại các thí nghiệm với nhiều seed và chạy huấn luyện đầy đủ cho E2 và E3 trên GPU lớn hơn.
+  \item Thu thập hội thoại thật có sự đồng ý và ẩn danh, kèm đánh giá quyền riêng tư trước khi triển khai công khai.
+\end{itemize}

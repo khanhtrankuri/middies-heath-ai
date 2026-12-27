@@ -71,7 +71,8 @@ def test_readiness_does_not_expose_paths() -> None:
     with TestClient(app) as lifespan_client:
         response = lifespan_client.get("/ready")
     assert response.status_code == 200
-    assert response.json() == {"api": True, "model": True, "rag": False}
+    assert response.json() == {"api": True, "model": True, "rag": False,
+                               "model_identity": {"provider": "StubProvider", "loaded": True}}
     assert "path" not in response.text.casefold()
 
 

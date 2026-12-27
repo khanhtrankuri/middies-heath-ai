@@ -1,5 +1,6 @@
 import logging
 import os
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -7,6 +8,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .inference import InferenceManager, create_provider
 from .request_limits import RequestLimitsMiddleware
+from .security import (
+    AuthMiddleware,
+    IdempotencyMiddleware,
+    PatientQuotaMiddleware,
+    RequestIDMiddleware,
+    current_request_id,
+)
 from .models import (
     ConsultationRequest,
     ConsultationResponse,
@@ -64,15 +72,24 @@ app = FastAPI(
     description="Backend hỗ trợ sàng lọc sức khỏe ban đầu; không cung cấp chẩn đoán y khoa.",
 )
 
-# CORS wraps admission errors too, so browser clients can read 413/429 responses.
+# add_middleware prepends, so a request passes these bottom-up:
+# Request-ID -> CORS -> per-IP limits -> JWT/RBAC/patient scope -> idempotency
+# -> per-patient quota -> route. CORS wraps admission errors too, so browser
+# clients can read 401/403/413/429 responses. Idempotent replays skip the
+# per-patient quota; every attempt still counts against the per-IP limit.
+app.add_middleware(PatientQuotaMiddleware)
+app.add_middleware(IdempotencyMiddleware)
+app.add_middleware(AuthMiddleware)
 app.add_middleware(RequestLimitsMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins(),
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "X-Patient-ID", "X-Request-ID"],
+    expose_headers=["X-Request-ID", "Retry-After", "Idempotent-Replayed"],
 )
+app.add_middleware(RequestIDMiddleware)
 
 
 @app.get("/health")
@@ -84,10 +101,16 @@ def health() -> dict[str, str]:
 def ready() -> ReadyResponse:
     inference = getattr(app.state, "inference", None)
     rag = getattr(app.state, "rag", None)
+    identity = dict(getattr(inference, "identity", {}))
+    # Publish a model/experiment label, not the local filesystem layout.
+    if identity.get("adapter"):
+        adapter = Path(identity["adapter"])
+        identity["adapter"] = f"{adapter.parent.name}/{adapter.name}"
     return ReadyResponse(
         api=True,
         model=bool(getattr(inference, "loaded", False)),
         rag=bool(getattr(rag, "ready", False)),
+        model_identity=identity,
     )
 
 
@@ -103,7 +126,7 @@ async def consultation(request: ConsultationRequest) -> ConsultationResponse:
         return await app.state.consultation.respond(messages)
     except (RuntimeError, TimeoutError):
         # Never return model paths, prompts, or patient content in an API error.
-        LOGGER.error("Consultation inference unavailable")
+        LOGGER.error("Consultation inference unavailable (request_id=%s)", current_request_id())
         raise HTTPException(status_code=503, detail="Consultation service is temporarily unavailable") from None
 
 

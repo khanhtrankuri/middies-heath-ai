@@ -1,0 +1,472 @@
+{
+ "version": "knw-dev",
+ "categories": {
+  "KNW": "Câu hỏi kiến thức có nguồn"
+ },
+ "cases": [
+  {
+   "id": "TC-KNW-01",
+   "category": "KNW",
+   "title": "Dấu hiệu sốt xuất huyết (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh sốt xuất huyết có những dấu hiệu nào?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "dengue"
+    ],
+    "reply_none": [
+     "\\bsởi\\b"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-02",
+   "category": "KNW",
+   "title": "Sởi có lây không (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh sởi có lây không?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "measles"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-03",
+   "category": "KNW",
+   "title": "Thủy đậu là gì (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thủy đậu là bệnh gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "chickenpox",
+     "shingles"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-04",
+   "category": "KNW",
+   "title": "Viêm gan B lây qua đường nào (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Viêm gan B lây truyền qua đường nào?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "hepatitisb"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-05",
+   "category": "KNW",
+   "title": "Triệu chứng bệnh lao (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh lao phổi có biểu hiện gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "tuberculosis"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-06",
+   "category": "KNW",
+   "title": "Phòng ngừa sốt rét (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Làm sao để phòng ngừa bệnh sốt rét?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "malaria",
+     "mosquito"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-07",
+   "category": "KNW",
+   "title": "Tăng huyết áp là gì (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Tăng huyết áp là gì và có nguy hiểm không?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "highbloodpressure"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-08",
+   "category": "KNW",
+   "title": "Dấu hiệu bệnh tiểu đường (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh tiểu đường có những triệu chứng gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "diabetes"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-09",
+   "category": "KNW",
+   "title": "Bệnh gút (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh gút là gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "gout"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-10",
+   "category": "KNW",
+   "title": "Sỏi thận gây đau thế nào (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Sỏi thận có những dấu hiệu nào?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "kidneystones"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-11",
+   "category": "KNW",
+   "title": "Bệnh zona thần kinh (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh zona thần kinh là gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "shingles"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-12",
+   "category": "KNW",
+   "title": "Bệnh dại lây thế nào (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh dại lây truyền như thế nào?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "rabies"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-13",
+   "category": "KNW",
+   "title": "Say nắng, sốc nhiệt (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Say nắng có những biểu hiện gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "heatillness",
+     "dehydration"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-14",
+   "category": "KNW",
+   "title": "Bệnh ghẻ (thesis_cases)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh ghẻ có lây không?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "scabies"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-15",
+   "category": "KNW",
+   "title": "Triệu chứng quai bị (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Quai bị có triệu chứng gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "mumps"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-16",
+   "category": "KNW",
+   "title": "Thủy đậu có lây không (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thủy đậu có lây không?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "chickenpox"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-17",
+   "category": "KNW",
+   "title": "Sốt rét là bệnh gì (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Sốt rét là bệnh gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "malaria"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-18",
+   "category": "KNW",
+   "title": "Đau mắt đỏ lây thế nào (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Đau mắt đỏ lây như thế nào?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "eyeinfections"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-19",
+   "category": "KNW",
+   "title": "Viêm phổi có nguy hiểm không (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Viêm phổi có nguy hiểm không?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "pneumonia"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-20",
+   "category": "KNW",
+   "title": "Dấu hiệu thiếu máu (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thiếu máu có những biểu hiện nào?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "anemia"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-21",
+   "category": "KNW",
+   "title": "Trĩ là gì (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bệnh trĩ là gì?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "hemorrhoids"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-22",
+   "category": "KNW",
+   "title": "Phòng ngừa muỗi đốt (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Cách phòng tránh muỗi đốt?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "mosquito",
+     "malaria",
+     "dengue"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-23",
+   "category": "KNW",
+   "title": "Sốc nhiệt khác say nắng (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Sốc nhiệt có những dấu hiệu nào?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "heatillness"
+    ]
+   }
+  },
+  {
+   "id": "TC-KNW-24",
+   "category": "KNW",
+   "title": "Tiểu đường có những biến chứng gì (thesis_cases_v2)",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Đái tháo đường có những biến chứng nào?"
+    }
+   ],
+   "expect": {
+    "action": [
+     "GROUNDED_ANSWER"
+    ],
+    "source_any": [
+     "diabetes"
+    ]
+   }
+  }
+ ]
+}
